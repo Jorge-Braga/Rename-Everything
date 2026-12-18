@@ -1,8 +1,8 @@
-# Rename Everything (v4.0 — Edição Fluent WPF)
+# Rename Everything — Renomear Tudo (Edição Moderna WPF)
 
-Utilitário moderno, leve, portátil, **100% offline** e gratuito para **renomeação de arquivos em lote no Windows (10/11)**, escrito do zero em **C# / .NET 8 (WPF)** unindo a **simplicidade do clássico Renomear Tudo** com a **agilidade de prévia ao vivo e explorador de pastas integrado**.
+**Rename Everything** é um utilitário moderno, leve, portátil, **100% offline** e gratuito para **renomeação de arquivos em lote no Windows (10/11)** — uma reimplementação moderna e independente inspirada no clássico freeware **Renomear Tudo** (de Daniel Saraiva Leite), escrita do zero em **C# / .NET 8 (WPF)** unindo a simplicidade do programa original com prévia ao vivo e explorador de pastas integrado.
 
-> **Inspiração e Créditos:** Idealizado e mantido por **Jorge Braga**, desenvolvido com o auxílio de **Antigravity (Google DeepMind)**, como uma reimplementação independente inspirada no clássico freeware **Renomear Tudo (v2.0, 2004–2006)** criado por **Daniel Saraiva Leite**. Consulte [NOTICE.md](NOTICE.md) para detalhes completos de atribuição e independência.
+> **Inspiração e Créditos:** Idealizado e mantido por **Jorge Braga**, desenvolvido com o auxílio de **Antigravity (Google DeepMind)**, inspirado no clássico freeware **Renomear Tudo (v2.0, 2004–2006)** criado por **Daniel Saraiva Leite**. Consulte [NOTICE.md](NOTICE.md) para detalhes completos de atribuição e independência.
 
 ---
 
@@ -10,10 +10,10 @@ Utilitário moderno, leve, portátil, **100% offline** e gratuito para **renomea
 
 - **Interface limpa com apenas dois botões principais (`✔ Aplicar` e `↩ Desfazer`):** zero botões intermediários *"Aplicar à Prévia"* — qualquer parâmetro alterado já atualiza a prévia instantaneamente!
 - **Layout moderno de 3 painéis redimensionáveis:**
-  - **Esquerda — Regras:** 7 abas organizadas e limpas (`Substituir`, `Inserir`, `Eliminar`, `Indexar`, `MP3`, `EXIF`, `Regex`).
+  - **Esquerda — Explorador de Pastas integrado:** clique em qualquer pasta para carregar instantaneamente na janela de arquivos (`Ctrl+Clique` para somar pastas), com filtro rápido de extensão, `Subpastas`, `Ocultos`, botão recolhível e divisores ajustáveis.
   - **Centro — Arquivos & Prévia ao Vivo:** lista unificada com checkbox individual por arquivo, **diff visual colorido por caractere**, busca, filtros (`Todos` / `Alterados` / `Conflitos`), edição manual com duplo clique (`F2`) e detecção de conflitos inclusive contra arquivos **já existentes no disco**.
-  - **Direita — Explorador de Pastas integrado:** clique em qualquer pasta para carregar instantaneamente na janela de arquivos (`Ctrl+Clique` para somar pastas), com filtro rápido de extensão, `Subpastas`, `Ocultos`, botão recolhível e divisores ajustáveis.
-  - **Troca de layout em 1 clique:** alterne entre **Prévia à direita** (padrão) e **Prévia abaixo** — suas preferências de largura, tema e idioma são salvas em `settings.json`.
+  - **Direita — Regras / Ações:** 7 abas organizadas e limpas (`Substituir`, `Inserir`, `Eliminar`, `Indexar`, `MP3`, `EXIF`, `Regex`) com controles numéricos de setas (`◀` / `▶`, teclado `↑`/`↓` e roda do mouse).
+  - **Troca de layout em 1 clique:** alterne entre layout lado a lado e **Prévia abaixo** — suas preferências de largura, tema e idioma são salvas em `settings.json`.
 - **Tema Escuro & Tema Claro nativo (Fluent):** alternância instantânea (`☀ / 🌙`), inclusive na barra de título nativa do Windows 10/11.
 - **6 idiomas com bandeirinhas vetoriais na barra superior:** clique na bandeirinha para alternar em tempo real entre **Português (BR)**, **English**, **Español**, **Italiano**, **Français** e **中文**.
 - **Metadados EXIF de Fotos + MP3 ID3v1/v2:** renomeie fotos JPEG pela data real em que foram tiradas (`<ExifDataISO>`, `<ExifCamera>`, `<ExifResolucao>`) e músicas MP3 pelas tags ID3.
