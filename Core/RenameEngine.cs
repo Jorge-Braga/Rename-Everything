@@ -231,6 +231,9 @@ public static class RenameEngine
         DeleteStartMode startMode, int startPos1Based, string startChar,
         DeleteEndMode endMode, int endPos1Based, string endChar)
     {
+        if (startMode == DeleteStartMode.SpecificPosition && startPos1Based <= 0) return;
+        if (endMode == DeleteEndMode.SpecificPosition && endPos1Based <= 0) return;
+
         foreach (var item in items)
         {
             if (!item.IsSelected || string.IsNullOrEmpty(item.NewName)) continue;

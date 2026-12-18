@@ -713,10 +713,10 @@ public partial class MainWindow : Window
                 ChkDelSubEnabled.IsChecked = false;
                 NumDelIniPos.Value = 1;
                 TxtDelIniChar.Text = string.Empty;
-                NumDelEndPos.Value = 1;
+                NumDelEndPos.Value = 0;
                 TxtDelEndChar.Text = string.Empty;
                 RbDelIniNum.IsChecked = true;
-                RbDelEndTotal.IsChecked = true;
+                RbDelEndNum.IsChecked = true;
                 break;
             case 3:
                 ChkIdxEnabled.IsChecked = false;

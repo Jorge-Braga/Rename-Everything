@@ -184,6 +184,7 @@
                                        VerticalAlignment="Center"/>
                             <TextBlock x:Name="TxtPreviewCounts" DockPanel.Dock="Right"
                                        VerticalAlignment="Center"
+                                       Margin="10,0,0,0"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="12"/>
                         </DockPanel>
@@ -419,7 +420,7 @@
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0">
                                                         <TextBlock Text="{Binding [Position], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
-                                                        <ui:NumericStepper x:Name="NumCharPos" Minimum="1" Maximum="999" Value="1" ValueChanged="RuleImmediate_Changed"/>
+                                                        <ui:NumericStepper x:Name="NumCharPos" Minimum="0" Maximum="999" Value="1" ValueChanged="RuleImmediate_Changed"/>
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2">
                                                         <TextBlock Text="{Binding [IfCharIs], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
@@ -504,7 +505,7 @@
                                                             <ColumnDefinition Width="106"/>
                                                         </Grid.ColumnDefinitions>
                                                         <RadioButton x:Name="RbDelIniNum" GroupName="DelIniGrp" IsChecked="True" Content="{Binding [ByNumber], Source={x:Static core:Loc.Instance}}" Checked="DelSubRadio_Changed"/>
-                                                        <ui:NumericStepper x:Name="NumDelIniPos" Grid.Column="1" Minimum="1" Maximum="999" Value="1" ValueChanged="NumDelIniPos_ValueChanged"/>
+                                                        <ui:NumericStepper x:Name="NumDelIniPos" Grid.Column="1" Minimum="0" Maximum="999" Value="1" ValueChanged="NumDelIniPos_ValueChanged"/>
                                                     </Grid>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
@@ -518,14 +519,14 @@
 
                                                 <TextBlock Text="{Binding [EndPos], Source={x:Static core:Loc.Instance}}" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                                 <StackPanel>
-                                                    <RadioButton x:Name="RbDelEndTotal" GroupName="DelEndGrp" IsChecked="True" Content="{Binding [UntilEnd], Source={x:Static core:Loc.Instance}}" Checked="DelSubRadio_Changed" Margin="0,0,0,5"/>
+                                                    <RadioButton x:Name="RbDelEndTotal" GroupName="DelEndGrp" Content="{Binding [UntilEnd], Source={x:Static core:Loc.Instance}}" Checked="DelSubRadio_Changed" Margin="0,0,0,5"/>
                                                     <Grid Margin="0,0,0,5">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="120"/>
                                                             <ColumnDefinition Width="106"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <RadioButton x:Name="RbDelEndNum" GroupName="DelEndGrp" Content="{Binding [ByNumber], Source={x:Static core:Loc.Instance}}" Checked="DelSubRadio_Changed"/>
-                                                        <ui:NumericStepper x:Name="NumDelEndPos" Grid.Column="1" Minimum="1" Maximum="999" Value="1" ValueChanged="NumDelEndPos_ValueChanged"/>
+                                                        <RadioButton x:Name="RbDelEndNum" GroupName="DelEndGrp" IsChecked="True" Content="{Binding [ByNumber], Source={x:Static core:Loc.Instance}}" Checked="DelSubRadio_Changed"/>
+                                                        <ui:NumericStepper x:Name="NumDelEndPos" Grid.Column="1" Minimum="0" Maximum="999" Value="0" ValueChanged="NumDelEndPos_ValueChanged"/>
                                                     </Grid>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
