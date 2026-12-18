@@ -47,6 +47,7 @@ public sealed class FileItem : INotifyPropertyChanged
                 _isSelected = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(WillChange));
+                OnPropertyChanged(nameof(StatusText));
             }
         }
     }
@@ -63,6 +64,7 @@ public sealed class FileItem : INotifyPropertyChanged
                 OnPropertyChanged(nameof(NewFileName));
                 OnPropertyChanged(nameof(HasChanged));
                 OnPropertyChanged(nameof(WillChange));
+                OnPropertyChanged(nameof(StatusText));
             }
         }
     }
@@ -79,6 +81,7 @@ public sealed class FileItem : INotifyPropertyChanged
                 OnPropertyChanged(nameof(NewFileName));
                 OnPropertyChanged(nameof(HasChanged));
                 OnPropertyChanged(nameof(WillChange));
+                OnPropertyChanged(nameof(StatusText));
             }
         }
     }
@@ -93,9 +96,27 @@ public sealed class FileItem : INotifyPropertyChanged
                 _conflict = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasConflict));
+                OnPropertyChanged(nameof(StatusText));
             }
         }
     }
+
+    public string StatusText
+    {
+        get
+        {
+            var loc = Loc.Instance;
+            return Conflict switch
+            {
+                FileConflictKind.InvalidName => $"⚠ {loc["ConflictInvalid"]}",
+                FileConflictKind.DuplicateInBatch => $"⚠ {loc["ConflictDuplicate"]}",
+                FileConflictKind.AlreadyExistsOnDisk => $"⚠ {loc["ConflictDisk"]}",
+                _ => WillChange ? $"✓ {loc["StatusWillRename"]}" : loc["StatusUnchanged"]
+            };
+        }
+    }
+
+    public void NotifyStatusTextChanged() => OnPropertyChanged(nameof(StatusText));
 
     public FileItem(string fullPath)
     {

@@ -38,6 +38,12 @@ public sealed class DiffTextBlock : TextBlock
         set => SetValue(HasConflictProperty, value);
     }
 
+    public DiffTextBlock()
+    {
+        Loaded += (_, _) => RebuildInlines();
+        DataContextChanged += (_, _) => RebuildInlines();
+    }
+
     private static void OnTextPropsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is DiffTextBlock tb) tb.RebuildInlines();

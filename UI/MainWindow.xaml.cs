@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,27 +10,6 @@ using Microsoft.Win32;
 using RenameEverything.Core;
 
 namespace RenameEverything.UI;
-
-public sealed class StatusTextConverter : IValueConverter
-{
-    public static StatusTextConverter Instance { get; } = new();
-
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (value is not FileItem item) return string.Empty;
-        var loc = Loc.Instance;
-        return item.Conflict switch
-        {
-            FileConflictKind.InvalidName => $"⚠ {loc["ConflictInvalid"]}",
-            FileConflictKind.DuplicateInBatch => $"⚠ {loc["ConflictDuplicate"]}",
-            FileConflictKind.AlreadyExistsOnDisk => $"⚠ {loc["ConflictDisk"]}",
-            _ => item.WillChange ? $"✓ {loc["StatusWillRename"]}" : loc["StatusUnchanged"]
-        };
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => throw new NotSupportedException();
-}
 
 public partial class MainWindow : Window
 {
@@ -65,14 +43,13 @@ public partial class MainWindow : Window
 
         InitializeComponent();
 
-        // Restore window size safely
         if (_settings.WindowWidth >= MinWidth && _settings.WindowHeight >= MinHeight)
         {
             Width = _settings.WindowWidth;
             Height = _settings.WindowHeight;
         }
 
-        _recalcTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+        _recalcTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         _recalcTimer.Tick += (_, _) =>
         {
             _recalcTimer.Stop();
@@ -101,8 +78,8 @@ public partial class MainWindow : Window
             RebuildSortCombo();
             _explorerController.PopulateRoots();
             ApplyPreviewLayoutVisuals();
+            foreach (var f in _files) f.NotifyStatusTextChanged();
             UpdateActionButtonsAndCounters();
-            LvPreview.Items.Refresh();
         };
 
         _isInitializing = false;
@@ -166,14 +143,10 @@ public partial class MainWindow : Window
         NativeTitleBar.ApplyTheme(this, _settings.DarkMode);
         ApplyThemeVisuals();
         HighlightActiveFlag();
-        LvPreview.Items.Refresh();
         _settings.Save();
     }
 
-    private void ApplyThemeVisuals()
-    {
-        TxtThemeIcon.Text = _settings.DarkMode ? "☀" : "🌙";
-    }
+    private void ApplyThemeVisuals() => TxtThemeIcon.Text = _settings.DarkMode ? "☀" : "🌙";
 
     private void BtnLayoutToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -187,33 +160,33 @@ public partial class MainWindow : Window
         var loc = Loc.Instance;
         if (!_settings.PreviewAtBottom)
         {
-            // Preview on the RIGHT (default)
-            ColRules.Width = new GridLength(Math.Max(320, _settings.RulesPanelWidth));
-            ColRules.MinWidth = 320;
-            ColMidSplitter.Width = new GridLength(6);
+            // Default: Preview in CENTER (col 0), Rules/Actions on RIGHT (col 2)
             ColPreview.Width = new GridLength(1, GridUnitType.Star);
-            ColPreview.MinWidth = 300;
+            ColPreview.MinWidth = 320;
+            ColMidSplitter.Width = new GridLength(6);
+            ColRules.Width = new GridLength(Math.Max(330, _settings.RulesPanelWidth));
+            ColRules.MinWidth = 330;
 
             RowTop.Height = new GridLength(1, GridUnitType.Star);
             RowMidSplitter.Height = new GridLength(0);
             RowBottom.Height = new GridLength(0);
 
-            Grid.SetColumn(RulesPane, 0); Grid.SetRow(RulesPane, 0); Grid.SetColumnSpan(RulesPane, 1);
+            Grid.SetColumn(PreviewPane, 0); Grid.SetRow(PreviewPane, 0); Grid.SetColumnSpan(PreviewPane, 1);
             Grid.SetColumn(MidSplitter, 1); Grid.SetRow(MidSplitter, 0); Grid.SetColumnSpan(MidSplitter, 1);
             MidSplitter.ResizeDirection = GridResizeDirection.Columns;
-            Grid.SetColumn(PreviewPane, 2); Grid.SetRow(PreviewPane, 0); Grid.SetColumnSpan(PreviewPane, 1);
+            Grid.SetColumn(RulesPane, 2); Grid.SetRow(RulesPane, 0); Grid.SetColumnSpan(RulesPane, 1);
 
             TxtLayoutIcon.Text = "⬓";
             TxtLayoutLabel.Text = loc["LayoutBottom"];
         }
         else
         {
-            // Preview on the BOTTOM
-            ColRules.Width = new GridLength(1, GridUnitType.Star);
-            ColRules.MinWidth = 320;
+            // Stacked: Rules on TOP (row 0), Preview on BOTTOM (row 2)
+            ColPreview.Width = new GridLength(1, GridUnitType.Star);
+            ColPreview.MinWidth = 320;
             ColMidSplitter.Width = new GridLength(0);
-            ColPreview.Width = new GridLength(0);
-            ColPreview.MinWidth = 0;
+            ColRules.Width = new GridLength(0);
+            ColRules.MinWidth = 0;
 
             RowTop.Height = new GridLength(1, GridUnitType.Star);
             RowMidSplitter.Height = new GridLength(6);
@@ -243,12 +216,12 @@ public partial class MainWindow : Window
             ExplorerPane.Visibility = Visibility.Visible;
             ExplorerSplitter.Visibility = Visibility.Visible;
             ColExplorerSplitter.Width = new GridLength(6);
-            ColExplorer.MinWidth = 190;
-            ColExplorer.Width = new GridLength(Math.Max(190, _settings.ExplorerPanelWidth));
+            ColExplorer.MinWidth = 185;
+            ColExplorer.Width = new GridLength(Math.Max(185, _settings.ExplorerPanelWidth));
         }
         else
         {
-            if (ColExplorer.ActualWidth >= 190) _settings.ExplorerPanelWidth = ColExplorer.ActualWidth;
+            if (ColExplorer.ActualWidth >= 185) _settings.ExplorerPanelWidth = ColExplorer.ActualWidth;
             ExplorerPane.Visibility = Visibility.Collapsed;
             ExplorerSplitter.Visibility = Visibility.Collapsed;
             ColExplorerSplitter.Width = new GridLength(0);
@@ -257,18 +230,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (WindowState == WindowState.Normal)
         {
             _settings.WindowWidth = Width;
             _settings.WindowHeight = Height;
         }
-        if (!_settings.PreviewAtBottom && ColRules.ActualWidth >= 320)
+        if (!_settings.PreviewAtBottom && ColRules.ActualWidth >= 330)
             _settings.RulesPanelWidth = ColRules.ActualWidth;
         if (_settings.PreviewAtBottom && RowBottom.ActualHeight >= 150)
             _settings.PreviewBottomHeight = RowBottom.ActualHeight;
-        if (_settings.ShowExplorer && ColExplorer.ActualWidth >= 190)
+        if (_settings.ShowExplorer && ColExplorer.ActualWidth >= 185)
             _settings.ExplorerPanelWidth = ColExplorer.ActualWidth;
         _settings.Save();
     }
@@ -405,31 +378,163 @@ public partial class MainWindow : Window
         }
     }
 
-    // ==================== 100% REACTIVE LIVE PREVIEW ENGINE ====================
+    // ==================== SMART AUTO-ACTIVATION + REACTIVE LIVE PREVIEW ====================
 
     private void RulesTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isInitializing || !ReferenceEquals(e.Source, RulesTabs)) return;
-        ScheduleRecalc();
+        RecalculateLivePreview();
     }
 
-    private void RuleInput_Changed(object sender, RoutedEventArgs e)
+    private void RuleImmediate_Changed(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
-        ScheduleRecalc();
+        RecalculateLivePreview();
     }
 
-    private void ScheduleRecalc()
+    private void RuleText_Changed(object sender, RoutedEventArgs e)
     {
+        if (_isInitializing) return;
         _recalcTimer.Stop();
         _recalcTimer.Start();
     }
 
+    // Smart auto-selection handlers so changing ANY box immediately updates the preview!
+    private void NumInsPos_ValueChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _isInitializing = true;
+        RbInsPrefix.IsChecked = false;
+        RbInsSuffix.IsChecked = false;
+        RbInsPos.IsChecked = true;
+        _isInitializing = false;
+        RecalculateLivePreview();
+    }
+
+    private void TxtInsText_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (!string.IsNullOrEmpty(TxtInsText.Text) && RbInsText.IsChecked != true)
+        {
+            _isInitializing = true;
+            RbInsText.IsChecked = true;
+            _isInitializing = false;
+        }
+        RuleText_Changed(sender, e);
+    }
+
+    private void DelSubRadio_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _isInitializing = true;
+        ChkDelSubEnabled.IsChecked = true;
+        _isInitializing = false;
+        RecalculateLivePreview();
+    }
+
+    private void NumDelIniPos_ValueChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _isInitializing = true;
+        ChkDelSubEnabled.IsChecked = true;
+        RbDelIniChar.IsChecked = false;
+        RbDelIniNum.IsChecked = true;
+        _isInitializing = false;
+        RecalculateLivePreview();
+    }
+
+    private void TxtDelIniChar_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (!string.IsNullOrEmpty(TxtDelIniChar.Text))
+        {
+            _isInitializing = true;
+            ChkDelSubEnabled.IsChecked = true;
+            RbDelIniNum.IsChecked = false;
+            RbDelIniChar.IsChecked = true;
+            _isInitializing = false;
+        }
+        RecalculateLivePreview();
+    }
+
+    private void NumDelEndPos_ValueChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _isInitializing = true;
+        ChkDelSubEnabled.IsChecked = true;
+        RbDelEndTotal.IsChecked = false;
+        RbDelEndChar.IsChecked = false;
+        RbDelEndNum.IsChecked = true;
+        _isInitializing = false;
+        RecalculateLivePreview();
+    }
+
+    private void TxtDelEndChar_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (!string.IsNullOrEmpty(TxtDelEndChar.Text))
+        {
+            _isInitializing = true;
+            ChkDelSubEnabled.IsChecked = true;
+            RbDelEndTotal.IsChecked = false;
+            RbDelEndNum.IsChecked = false;
+            RbDelEndChar.IsChecked = true;
+            _isInitializing = false;
+        }
+        RecalculateLivePreview();
+    }
+
+    private void IdxOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (ChkIdxEnabled.IsChecked != true)
+        {
+            _isInitializing = true;
+            ChkIdxEnabled.IsChecked = true;
+            _isInitializing = false;
+        }
+        RecalculateLivePreview();
+    }
+
+    private void IdxText_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (ChkIdxEnabled.IsChecked != true)
+        {
+            _isInitializing = true;
+            ChkIdxEnabled.IsChecked = true;
+            _isInitializing = false;
+        }
+        RuleText_Changed(sender, e);
+    }
+
+    private void TxtMp3Miss_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (RbMp3ReplaceMiss.IsChecked != true)
+        {
+            _isInitializing = true;
+            RbMp3ReplaceMiss.IsChecked = true;
+            _isInitializing = false;
+        }
+        RuleText_Changed(sender, e);
+    }
+
     private void RecalculateLivePreview()
     {
-        // 1. Reset every file to original before applying active tab rules cleanly
+        if (_files.Count == 0)
+        {
+            UpdateActionButtonsAndCounters();
+            return;
+        }
+
+        // Compute cleanly on lightweight clones first, then assign ONCE to each real FileItem (zero flicker!)
+        var working = new List<FileItem>(_files.Count);
         foreach (var f in _files)
-            f.ResetToOriginal();
+        {
+            var copy = new FileItem(f.FullPath) { IsSelected = f.IsSelected };
+            working.Add(copy);
+        }
 
         string? regexErr = null;
         int tabIdx = RulesTabs.SelectedIndex;
@@ -438,9 +543,9 @@ public partial class MainWindow : Window
         {
             switch (tabIdx)
             {
-                case 0: // Substituir (all active sub-controls compose seamlessly!)
+                case 0: // Substituir
                     if (!string.IsNullOrEmpty(TxtSubFind.Text))
-                        RenameEngine.ReplaceText(_files, TxtSubFind.Text, TxtSubReplace.Text,
+                        RenameEngine.ReplaceText(working, TxtSubFind.Text, TxtSubReplace.Text,
                             ChkSubCase.IsChecked == true, RbSubFirst.IsChecked == true);
 
                     var caseMode =
@@ -450,33 +555,33 @@ public partial class MainWindow : Window
                         RbCaseTitle.IsChecked == true ? CaseTransformMode.TitleCase :
                         RbCaseTitleStop.IsChecked == true ? CaseTransformMode.TitleCaseExceptPrepositions :
                         CaseTransformMode.None;
-                    RenameEngine.ChangeCase(_files, caseMode, _stopList);
+                    RenameEngine.ChangeCase(working, caseMode, _stopList);
 
                     if (!string.IsNullOrWhiteSpace(TxtExtNew.Text))
-                        RenameEngine.ChangeExtension(_files, TxtExtNew.Text);
+                        RenameEngine.ChangeExtension(working, TxtExtNew.Text);
                     if (!string.IsNullOrEmpty(TxtExtFind.Text))
-                        RenameEngine.ReplaceInExtension(_files, TxtExtFind.Text, TxtExtPor.Text);
+                        RenameEngine.ReplaceInExtension(working, TxtExtFind.Text, TxtExtPor.Text);
 
-                    if (int.TryParse(TxtCharPos.Text, out int cPos) && cPos >= 1 && !string.IsNullOrEmpty(TxtCharPor.Text))
+                    if (!string.IsNullOrEmpty(TxtCharPor.Text))
                     {
+                        int cPos = NumCharPos.Value;
                         if (!string.IsNullOrEmpty(TxtCharFind.Text))
-                            RenameEngine.FindAndReplaceCharAt(_files, cPos, TxtCharFind.Text, TxtCharPor.Text);
+                            RenameEngine.FindAndReplaceCharAt(working, cPos, TxtCharFind.Text, TxtCharPor.Text);
                         else
-                            RenameEngine.ReplaceCharAt(_files, cPos, TxtCharPor.Text);
+                            RenameEngine.ReplaceCharAt(working, cPos, TxtCharPor.Text);
                     }
                     break;
 
                 case 1: // Inserir
-                    var insPos = RbInsPrefix.IsChecked == true ? InsertPositionMode.Prefix :
+                    var insPos = RbInsPos.IsChecked == true ? InsertPositionMode.SpecificPosition :
                                  RbInsSuffix.IsChecked == true ? InsertPositionMode.Suffix :
-                                 InsertPositionMode.SpecificPosition;
-                    int posNum = int.TryParse(TxtInsPos.Text, out int p) ? Math.Max(1, p) : 1;
-                    var insWhat = RbInsText.IsChecked == true ? InsertContentMode.CustomText :
-                                  RbInsDateLong.IsChecked == true ? InsertContentMode.CurrentDateLong :
+                                 InsertPositionMode.Prefix;
+                    var insWhat = RbInsDateLong.IsChecked == true ? InsertContentMode.CurrentDateLong :
                                   RbInsDateShort.IsChecked == true ? InsertContentMode.CurrentDateShort :
                                   RbInsDateTime.IsChecked == true ? InsertContentMode.CurrentDateTime :
-                                  InsertContentMode.FileDate;
-                    RenameEngine.InsertText(_files, insPos, posNum, insWhat, TxtInsText.Text);
+                                  RbInsFileDate.IsChecked == true ? InsertContentMode.FileDate :
+                                  InsertContentMode.CustomText;
+                    RenameEngine.InsertText(working, insPos, NumInsPos.Value, insWhat, TxtInsText.Text);
                     break;
 
                 case 2: // Eliminar
@@ -486,17 +591,16 @@ public partial class MainWindow : Window
                                   RbDelDigits.IsChecked == true ? DeleteSpecialMode.Digits :
                                   RbDelTrim.IsChecked == true ? DeleteSpecialMode.TrimEdges :
                                   DeleteSpecialMode.None;
-                    RenameEngine.DeleteSpecial(_files, delSpec);
+                    RenameEngine.DeleteSpecial(working, delSpec);
 
                     if (ChkDelSubEnabled.IsChecked == true)
                     {
-                        var iniMode = RbDelIniNum.IsChecked == true ? DeleteStartMode.SpecificPosition : DeleteStartMode.PositionOfChar;
-                        int iniPos = int.TryParse(TxtDelIniPos.Text, out int ip) ? Math.Max(1, ip) : 1;
-                        var endMode = RbDelEndTotal.IsChecked == true ? DeleteEndMode.UntilEnd :
-                                      RbDelEndNum.IsChecked == true ? DeleteEndMode.SpecificPosition :
-                                      DeleteEndMode.PositionOfChar;
-                        int endPos = int.TryParse(TxtDelEndPos.Text, out int ep) ? Math.Max(1, ep) : 1;
-                        RenameEngine.DeleteSubsequence(_files, iniMode, iniPos, TxtDelIniChar.Text, endMode, endPos, TxtDelEndChar.Text);
+                        var iniMode = RbDelIniChar.IsChecked == true ? DeleteStartMode.PositionOfChar : DeleteStartMode.SpecificPosition;
+                        var endMode = RbDelEndNum.IsChecked == true ? DeleteEndMode.SpecificPosition :
+                                      RbDelEndChar.IsChecked == true ? DeleteEndMode.PositionOfChar :
+                                      DeleteEndMode.UntilEnd;
+                        RenameEngine.DeleteSubsequence(working, iniMode, NumDelIniPos.Value, TxtDelIniChar.Text,
+                            endMode, NumDelEndPos.Value, TxtDelEndChar.Text);
                     }
                     break;
 
@@ -506,10 +610,10 @@ public partial class MainWindow : Window
                         int digits = RbIdx1.IsChecked == true ? 1 :
                                      RbIdx2.IsChecked == true ? 2 :
                                      RbIdx3.IsChecked == true ? 3 :
-                                     RbIdx4.IsChecked == true ? 4 : 5;
-                        int start = int.TryParse(TxtIdxStart.Text, out int st) ? st : 1;
-                        int step = int.TryParse(TxtIdxStep.Text, out int sp) ? sp : 1;
-                        RenameEngine.ApplyIndexedPattern(_files, digits, start, step, TxtIdxPrefix.Text, TxtIdxSuffix.Text);
+                                     RbIdx4.IsChecked == true ? 4 :
+                                     RbIdx5.IsChecked == true ? 5 : 2;
+                        RenameEngine.ApplyIndexedPattern(working, digits, NumIdxStart.Value, NumIdxStep.Value,
+                            TxtIdxPrefix.Text, TxtIdxSuffix.Text);
                     }
                     break;
 
@@ -517,7 +621,7 @@ public partial class MainWindow : Window
                     var mp3Mode = RbMp3Full.IsChecked == true ? TagApplyMode.ReplaceFullName :
                                   RbMp3Start.IsChecked == true ? TagApplyMode.InsertAtStart :
                                   TagApplyMode.InsertAtEnd;
-                    RenameEngine.ApplyMp3Pattern(_files, TxtMp3Pattern.Text, RbMp3All.IsChecked == true,
+                    RenameEngine.ApplyMp3Pattern(working, TxtMp3Pattern.Text, RbMp3All.IsChecked == true,
                         RbMp3ReplaceMiss.IsChecked == true, TxtMp3Miss.Text, mp3Mode);
                     break;
 
@@ -525,14 +629,14 @@ public partial class MainWindow : Window
                     var exifMode = RbExifFull.IsChecked == true ? TagApplyMode.ReplaceFullName :
                                    RbExifStart.IsChecked == true ? TagApplyMode.InsertAtStart :
                                    TagApplyMode.InsertAtEnd;
-                    RenameEngine.ApplyExifPattern(_files, TxtExifPattern.Text, RbExifAll.IsChecked == true,
+                    RenameEngine.ApplyExifPattern(working, TxtExifPattern.Text, RbExifAll.IsChecked == true,
                         false, string.Empty, exifMode);
                     break;
 
                 case 6: // Regex
                     if (!string.IsNullOrEmpty(TxtRegexExpr.Text))
                     {
-                        RenameEngine.ApplyRegex(_files, TxtRegexExpr.Text, TxtRegexSub.Text,
+                        RenameEngine.ApplyRegex(working, TxtRegexExpr.Text, TxtRegexSub.Text,
                             ChkRegexFirst.IsChecked == true, ChkRegexShortest.IsChecked == true,
                             ChkRegexKeep.IsChecked == true, ChkRegexCase.IsChecked == true);
                     }
@@ -544,18 +648,20 @@ public partial class MainWindow : Window
             regexErr = ex.Message;
         }
 
-        // 2. Re-apply any per-file manual inline overrides
-        foreach (var f in _files)
+        // Apply final computed values ONCE per item (plus any manual overrides)
+        for (int i = 0; i < _files.Count; i++)
         {
-            if (f.ManualNameOverride != null) f.NewName = f.ManualNameOverride;
-            if (f.ManualExtensionOverride != null) f.NewExtension = f.ManualExtensionOverride;
+            var real = _files[i];
+            real.NewName = real.ManualNameOverride ?? working[i].NewName;
+            real.NewExtension = real.ManualExtensionOverride ?? working[i].NewExtension;
         }
 
-        // 3. Detect conflicts (within batch AND against existing files on disk)
         RenameEngine.RefreshConflicts(_files);
 
-        _filesView.Refresh();
-        LvPreview.Items.Refresh();
+        // Only refresh filter view if a filter is active (avoids breaking bound row visuals)
+        if (RbFilterChanged.IsChecked == true || RbFilterConflicts.IsChecked == true || !string.IsNullOrWhiteSpace(TxtSearch.Text))
+            _filesView.Refresh();
+
         UpdateActionButtonsAndCounters();
 
         if (regexErr != null)
@@ -592,22 +698,22 @@ public partial class MainWindow : Window
                 TxtExtNew.Text = string.Empty;
                 TxtExtFind.Text = string.Empty;
                 TxtExtPor.Text = string.Empty;
-                TxtCharPos.Text = "1";
+                NumCharPos.Value = 1;
                 TxtCharFind.Text = string.Empty;
                 TxtCharPor.Text = string.Empty;
                 break;
             case 1:
                 RbInsPrefix.IsChecked = true;
-                TxtInsPos.Text = "1";
+                NumInsPos.Value = 1;
                 RbInsText.IsChecked = true;
                 TxtInsText.Text = string.Empty;
                 break;
             case 2:
                 RbDelNone.IsChecked = true;
                 ChkDelSubEnabled.IsChecked = false;
-                TxtDelIniPos.Text = "1";
+                NumDelIniPos.Value = 1;
                 TxtDelIniChar.Text = string.Empty;
-                TxtDelEndPos.Text = "1";
+                NumDelEndPos.Value = 1;
                 TxtDelEndChar.Text = string.Empty;
                 RbDelIniNum.IsChecked = true;
                 RbDelEndTotal.IsChecked = true;
@@ -616,8 +722,8 @@ public partial class MainWindow : Window
                 ChkIdxEnabled.IsChecked = false;
                 TxtIdxPrefix.Text = string.Empty;
                 TxtIdxSuffix.Text = " - <atual>";
-                TxtIdxStart.Text = "1";
-                TxtIdxStep.Text = "1";
+                NumIdxStart.Value = 1;
+                NumIdxStep.Value = 1;
                 break;
             case 4:
                 TxtMp3Pattern.Text = "<Artista> - <Titulo>";
@@ -635,7 +741,7 @@ public partial class MainWindow : Window
         RecalculateLivePreview();
     }
 
-    // ==================== APPLY & UNDO (THE ONLY TWO MAIN ACTION BUTTONS!) ====================
+    // ==================== APPLY & UNDO ====================
 
     private void BtnApply_Click(object sender, RoutedEventArgs e)
     {
