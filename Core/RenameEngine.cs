@@ -1,11 +1,13 @@
 using System.Globalization;
+using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace RenomearTudo.Core;
+namespace RenameEverything.Core;
 
 public enum CaseTransformMode
 {
+    None,
     AllLower,
     AllUpper,
     SentenceCase,
@@ -13,49 +15,21 @@ public enum CaseTransformMode
     TitleCaseExceptPrepositions
 }
 
-public enum InsertPositionMode
-{
-    Prefix,
-    Suffix,
-    SpecificPosition
-}
+public enum InsertPositionMode { Prefix, Suffix, SpecificPosition }
 
 public enum InsertContentMode
 {
     CustomText,
-    CurrentDateLong,      // dd-MM-yyyy
-    CurrentDateShort,     // dd-MM-yy
-    CurrentDateTime,      // dd-MM-yyyy_HH-mm
-    FileDate              // dd-MM-yyyy
+    CurrentDateLong,
+    CurrentDateShort,
+    CurrentDateTime,
+    FileDate
 }
 
-public enum DeleteStartMode
-{
-    SpecificPosition,
-    PositionOfChar
-}
-
-public enum DeleteEndMode
-{
-    UntilEnd,
-    SpecificPosition,
-    PositionOfChar
-}
-
-public enum DeleteSpecialMode
-{
-    AllSpaces,
-    DuplicateSpaces,
-    Accents,
-    Digits
-}
-
-public enum Mp3ApplyMode
-{
-    ReplaceFullName,
-    InsertAtStart,
-    InsertAtEnd
-}
+public enum DeleteStartMode { SpecificPosition, PositionOfChar }
+public enum DeleteEndMode { UntilEnd, SpecificPosition, PositionOfChar }
+public enum DeleteSpecialMode { None, AllSpaces, DuplicateSpaces, Accents, Digits, TrimEdges }
+public enum TagApplyMode { ReplaceFullName, InsertAtStart, InsertAtEnd }
 
 public sealed record DiskRenamePair(string OldFullPath, string NewFullPath);
 
@@ -75,9 +49,9 @@ public static class RenameEngine
     {
         var defaults = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "an", "as", "até", "a", "da", "das", "de", "do", "dos",
-            "em", "in", "o", "of", "on", "os", "para", "the",
-            "um", "uma", "umas", "uns"
+            "a", "as", "até", "com", "da", "das", "de", "do", "dos", "e", "em",
+            "na", "nas", "no", "nos", "o", "os", "ou", "para", "por", "um", "uma", "umas", "uns",
+            "an", "and", "in", "of", "on", "or", "the", "to"
         };
 
         string path = Path.Combine(baseDir ?? AppContext.BaseDirectory, "stoplist.txt");
@@ -94,147 +68,86 @@ public static class RenameEngine
             foreach (string line in text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string trimmed = line.Trim();
-                if (!string.IsNullOrEmpty(trimmed))
-                    custom.Add(trimmed);
+                if (!string.IsNullOrEmpty(trimmed)) custom.Add(trimmed);
             }
             return custom.Count > 0 ? custom : defaults;
         }
-        catch
-        {
-            return defaults;
-        }
+        catch { return defaults; }
     }
 
-    // ==================== ABA: SUBSTITUIR ====================
+    // ==================== SUBSTITUIR ====================
 
-    public static int ReplaceText(
-        IList<FileItem> items,
-        string find,
-        string replaceWith,
-        bool caseSensitive,
-        bool firstOnly)
+    public static void ReplaceText(IList<FileItem> items, string find, string replaceWith, bool caseSensitive, bool firstOnly)
     {
-        if (string.IsNullOrEmpty(find)) return 0;
-
-        int affected = 0;
+        if (string.IsNullOrEmpty(find)) return;
         var cmp = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
         foreach (var item in items)
         {
+            if (!item.IsSelected) continue;
             string src = item.NewName;
-            string dst;
-
             if (firstOnly)
             {
                 int idx = src.IndexOf(find, cmp);
-                dst = idx >= 0
+                item.NewName = idx >= 0
                     ? string.Concat(src.AsSpan(0, idx), replaceWith, src.AsSpan(idx + find.Length))
                     : src;
             }
             else
             {
-                dst = src.Replace(find, replaceWith, cmp);
-            }
-
-            if (!string.Equals(src, dst, StringComparison.Ordinal))
-            {
-                item.NewName = dst;
-                affected++;
+                item.NewName = src.Replace(find, replaceWith, cmp);
             }
         }
-        return affected;
     }
 
-    public static int ChangeExtension(IList<FileItem> items, string newExt)
+    public static void ChangeExtension(IList<FileItem> items, string newExt)
     {
         string clean = newExt.Trim().TrimStart('.');
-        int affected = 0;
+        if (string.IsNullOrEmpty(clean)) return;
         foreach (var item in items)
-        {
-            if (!string.Equals(item.NewExtension, clean, StringComparison.Ordinal))
-            {
-                item.NewExtension = clean;
-                affected++;
-            }
-        }
-        return affected;
+            if (item.IsSelected) item.NewExtension = clean;
     }
 
-    public static int ReplaceInExtension(IList<FileItem> items, string find, string replaceWith)
+    public static void ReplaceInExtension(IList<FileItem> items, string find, string replaceWith)
     {
-        if (string.IsNullOrEmpty(find)) return 0;
-        int affected = 0;
+        if (string.IsNullOrEmpty(find)) return;
         foreach (var item in items)
-        {
-            string src = item.NewExtension;
-            string dst = src.Replace(find, replaceWith, StringComparison.OrdinalIgnoreCase);
-            if (!string.Equals(src, dst, StringComparison.Ordinal))
-            {
-                item.NewExtension = dst;
-                affected++;
-            }
-        }
-        return affected;
+            if (item.IsSelected)
+                item.NewExtension = item.NewExtension.Replace(find, replaceWith, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static int ReplaceCharAt(IList<FileItem> items, int pos1Based, string replacement)
+    public static void ReplaceCharAt(IList<FileItem> items, int pos1Based, string replacement)
     {
-        if (pos1Based < 1) return 0;
+        if (pos1Based < 1 || string.IsNullOrEmpty(replacement)) return;
         int idx = pos1Based - 1;
-        int affected = 0;
-
         foreach (var item in items)
         {
-            if (idx < item.NewName.Length)
-            {
-                string dst = string.Concat(
-                    item.NewName.AsSpan(0, idx),
-                    replacement,
-                    item.NewName.AsSpan(idx + 1));
-                if (!string.Equals(item.NewName, dst, StringComparison.Ordinal))
-                {
-                    item.NewName = dst;
-                    affected++;
-                }
-            }
+            if (item.IsSelected && idx < item.NewName.Length)
+                item.NewName = string.Concat(item.NewName.AsSpan(0, idx), replacement, item.NewName.AsSpan(idx + 1));
         }
-        return affected;
     }
 
-    public static int FindAndReplaceCharAt(IList<FileItem> items, int pos1Based, string findChar, string replacement)
+    public static void FindAndReplaceCharAt(IList<FileItem> items, int pos1Based, string findChar, string replacement)
     {
-        if (pos1Based < 1 || string.IsNullOrEmpty(findChar)) return 0;
+        if (pos1Based < 1 || string.IsNullOrEmpty(findChar)) return;
         int idx = pos1Based - 1;
         char target = findChar[0];
-        int affected = 0;
-
         foreach (var item in items)
         {
-            if (idx < item.NewName.Length && item.NewName[idx] == target)
-            {
-                string dst = string.Concat(
-                    item.NewName.AsSpan(0, idx),
-                    replacement,
-                    item.NewName.AsSpan(idx + 1));
-                if (!string.Equals(item.NewName, dst, StringComparison.Ordinal))
-                {
-                    item.NewName = dst;
-                    affected++;
-                }
-            }
+            if (item.IsSelected && idx < item.NewName.Length && item.NewName[idx] == target)
+                item.NewName = string.Concat(item.NewName.AsSpan(0, idx), replacement, item.NewName.AsSpan(idx + 1));
         }
-        return affected;
     }
 
-    public static int ChangeCase(IList<FileItem> items, CaseTransformMode mode, HashSet<string> stopList)
+    public static void ChangeCase(IList<FileItem> items, CaseTransformMode mode, HashSet<string> stopList)
     {
+        if (mode == CaseTransformMode.None) return;
         var culture = CultureInfo.CurrentCulture;
-        int affected = 0;
-
         foreach (var item in items)
         {
+            if (!item.IsSelected) continue;
             string src = item.NewName;
-            string dst = mode switch
+            item.NewName = mode switch
             {
                 CaseTransformMode.AllLower => src.ToLower(culture),
                 CaseTransformMode.AllUpper => src.ToUpper(culture),
@@ -243,21 +156,13 @@ public static class RenameEngine
                 CaseTransformMode.TitleCaseExceptPrepositions => ToTitleCase(src, culture, stopList),
                 _ => src
             };
-
-            if (!string.Equals(src, dst, StringComparison.Ordinal))
-            {
-                item.NewName = dst;
-                affected++;
-            }
         }
-        return affected;
     }
 
     private static string ToSentenceCase(string s, CultureInfo culture)
     {
         if (string.IsNullOrEmpty(s)) return s;
-        string lower = s.ToLower(culture);
-        var chars = lower.ToCharArray();
+        var chars = s.ToLower(culture).ToCharArray();
         for (int i = 0; i < chars.Length; i++)
         {
             if (char.IsLetter(chars[i]))
@@ -274,20 +179,18 @@ public static class RenameEngine
         if (string.IsNullOrEmpty(s)) return s;
         string lower = s.ToLower(culture);
         bool firstWord = true;
-
         return Regex.Replace(lower, @"[\p{L}\p{N}]+", m =>
         {
             string word = m.Value;
             bool isStop = !firstWord && stopList != null && stopList.Contains(word);
             firstWord = false;
-            if (isStop) return word;
-            return char.ToUpper(word[0], culture) + word[1..];
+            return isStop ? word : char.ToUpper(word[0], culture) + word[1..];
         });
     }
 
-    // ==================== ABA: INSERIR ====================
+    // ==================== INSERIR ====================
 
-    public static int InsertText(
+    public static void InsertText(
         IList<FileItem> items,
         InsertPositionMode positionMode,
         int pos1Based,
@@ -296,10 +199,9 @@ public static class RenameEngine
         DateTime? nowOverride = null)
     {
         DateTime now = nowOverride ?? DateTime.Now;
-        int affected = 0;
-
         foreach (var item in items)
         {
+            if (!item.IsSelected) continue;
             string insert = contentMode switch
             {
                 InsertContentMode.CustomText => customText,
@@ -309,116 +211,66 @@ public static class RenameEngine
                 InsertContentMode.FileDate => item.LastWriteTime.ToString("dd-MM-yyyy"),
                 _ => string.Empty
             };
-
             if (string.IsNullOrEmpty(insert)) continue;
 
             string src = item.NewName;
-            string dst = positionMode switch
+            item.NewName = positionMode switch
             {
                 InsertPositionMode.Prefix => insert + src,
                 InsertPositionMode.Suffix => src + insert,
-                InsertPositionMode.SpecificPosition => InsertAt1Based(src, pos1Based, insert),
+                InsertPositionMode.SpecificPosition => src.Insert(Math.Clamp(pos1Based - 1, 0, src.Length), insert),
                 _ => src
             };
-
-            if (!string.Equals(src, dst, StringComparison.Ordinal))
-            {
-                item.NewName = dst;
-                affected++;
-            }
         }
-        return affected;
     }
 
-    private static string InsertAt1Based(string src, int pos1Based, string insert)
-    {
-        int idx = Math.Clamp(pos1Based - 1, 0, src.Length);
-        return src.Insert(idx, insert);
-    }
+    // ==================== ELIMINAR ====================
 
-    // ==================== ABA: ELIMINAR ====================
-
-    public static int DeleteSubsequence(
+    public static void DeleteSubsequence(
         IList<FileItem> items,
-        DeleteStartMode startMode,
-        int startPos1Based,
-        string startChar,
-        DeleteEndMode endMode,
-        int endPos1Based,
-        string endChar)
+        DeleteStartMode startMode, int startPos1Based, string startChar,
+        DeleteEndMode endMode, int endPos1Based, string endChar)
     {
-        int affected = 0;
-
         foreach (var item in items)
         {
+            if (!item.IsSelected || string.IsNullOrEmpty(item.NewName)) continue;
             string src = item.NewName;
-            if (string.IsNullOrEmpty(src)) continue;
 
-            int startIdx;
-            if (startMode == DeleteStartMode.SpecificPosition)
-            {
-                startIdx = startPos1Based - 1;
-            }
-            else
-            {
-                if (string.IsNullOrEmpty(startChar)) continue;
-                startIdx = src.IndexOf(startChar[0]);
-                if (startIdx < 0) continue;
-            }
-
+            int startIdx = startMode == DeleteStartMode.SpecificPosition
+                ? startPos1Based - 1
+                : (string.IsNullOrEmpty(startChar) ? -1 : src.IndexOf(startChar[0]));
             if (startIdx < 0 || startIdx >= src.Length) continue;
 
-            int endIdx; // inclusive index of last char to remove
-            if (endMode == DeleteEndMode.UntilEnd)
+            int endIdx = endMode switch
             {
-                endIdx = src.Length - 1;
-            }
-            else if (endMode == DeleteEndMode.SpecificPosition)
-            {
-                endIdx = Math.Min(endPos1Based - 1, src.Length - 1);
-            }
-            else
-            {
-                if (string.IsNullOrEmpty(endChar)) continue;
-                endIdx = src.IndexOf(endChar[0], startIdx);
-                if (endIdx < 0) continue;
-            }
-
+                DeleteEndMode.UntilEnd => src.Length - 1,
+                DeleteEndMode.SpecificPosition => Math.Min(endPos1Based - 1, src.Length - 1),
+                DeleteEndMode.PositionOfChar => string.IsNullOrEmpty(endChar) ? -1 : src.IndexOf(endChar[0], startIdx),
+                _ => -1
+            };
             if (endIdx < startIdx) continue;
 
-            string dst = src.Remove(startIdx, endIdx - startIdx + 1);
-            if (!string.Equals(src, dst, StringComparison.Ordinal))
-            {
-                item.NewName = dst;
-                affected++;
-            }
+            item.NewName = src.Remove(startIdx, endIdx - startIdx + 1);
         }
-        return affected;
     }
 
-    public static int DeleteSpecial(IList<FileItem> items, DeleteSpecialMode mode)
+    public static void DeleteSpecial(IList<FileItem> items, DeleteSpecialMode mode)
     {
-        int affected = 0;
-
+        if (mode == DeleteSpecialMode.None) return;
         foreach (var item in items)
         {
+            if (!item.IsSelected) continue;
             string src = item.NewName;
-            string dst = mode switch
+            item.NewName = mode switch
             {
                 DeleteSpecialMode.AllSpaces => src.Replace(" ", string.Empty),
                 DeleteSpecialMode.DuplicateSpaces => Regex.Replace(src, @" {2,}", " "),
                 DeleteSpecialMode.Accents => RemoveAccents(src),
                 DeleteSpecialMode.Digits => Regex.Replace(src, @"\d+", string.Empty),
+                DeleteSpecialMode.TrimEdges => src.Trim(),
                 _ => src
             };
-
-            if (!string.Equals(src, dst, StringComparison.Ordinal))
-            {
-                item.NewName = dst;
-                affected++;
-            }
         }
-        return affected;
     }
 
     public static string RemoveAccents(string input)
@@ -426,89 +278,56 @@ public static class RenameEngine
         string normalized = input.Normalize(NormalizationForm.FormD);
         var sb = new StringBuilder(normalized.Length);
         foreach (char c in normalized)
-        {
             if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
                 sb.Append(c);
-        }
         return sb.ToString().Normalize(NormalizationForm.FormC);
     }
 
-    // ==================== ABA: PADRÃO INDEXADO ====================
+    // ==================== PADRÃO INDEXADO ====================
 
-    public static int ApplyIndexedPattern(
+    public static void ApplyIndexedPattern(
         IList<FileItem> items,
-        int minDigits,
-        int startAt,
-        int increment,
-        string prefix,
-        string suffix)
+        int minDigits, int startAt, int increment,
+        string prefix, string suffix)
     {
-        int affected = 0;
         int current = startAt;
         string fmt = "D" + Math.Clamp(minDigits, 1, 10);
-
         foreach (var item in items)
         {
+            if (!item.IsSelected) continue;
             string numStr = current.ToString(fmt, CultureInfo.InvariantCulture);
-            string pre = ReplaceTagIgnoreCase(prefix, "<atual>", item.NewName);
-            string suf = ReplaceTagIgnoreCase(suffix, "<atual>", item.NewName);
-            string dst = pre + numStr + suf;
-
-            if (!string.Equals(item.NewName, dst, StringComparison.Ordinal))
-            {
-                item.NewName = dst;
-                affected++;
-            }
+            string pre = prefix.Replace("<atual>", item.NewName, StringComparison.OrdinalIgnoreCase);
+            string suf = suffix.Replace("<atual>", item.NewName, StringComparison.OrdinalIgnoreCase);
+            item.NewName = pre + numStr + suf;
             current += increment;
         }
-        return affected;
     }
 
-    // ==================== ABA: MP3 (ID3 v1 & v2) ====================
+    // ==================== MP3 (ID3 v1 & v2) ====================
 
-    private static readonly string[] Mp3TagNames =
+    private static readonly string[] Mp3TagNames = { "Titulo", "Artista", "Album", "Genero", "Ano", "Comentario", "Numero" };
+
+    public static void ApplyMp3Pattern(
+        IList<FileItem> items, string pattern,
+        bool requireAllTags, bool replaceMissingWithText, string missingReplacement,
+        TagApplyMode applyMode)
     {
-        "Titulo", "Artista", "Album", "Genero", "Ano", "Comentario", "Numero"
-    };
-
-    public static int ApplyMp3Pattern(
-        IList<FileItem> items,
-        string pattern,
-        bool requireAllTags,
-        bool replaceMissingWithText,
-        string missingReplacement,
-        Mp3ApplyMode applyMode)
-    {
-        if (string.IsNullOrWhiteSpace(pattern)) return 0;
-
-        // Detect which tags are referenced in pattern
-        var usedTags = Mp3TagNames
-            .Where(t => pattern.Contains($"<{t}>", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        int affected = 0;
+        if (string.IsNullOrWhiteSpace(pattern)) return;
+        var usedTags = Mp3TagNames.Where(t => pattern.Contains($"<{t}>", StringComparison.OrdinalIgnoreCase)).ToList();
 
         foreach (var item in items)
         {
+            if (!item.IsSelected) continue;
             if (!item.OriginalExtension.Equals("mp3", StringComparison.OrdinalIgnoreCase) &&
                 !item.NewExtension.Equals("mp3", StringComparison.OrdinalIgnoreCase))
-            {
                 continue;
-            }
 
             var tags = item.GetId3Tags();
-
-            int presentCount = 0;
-            foreach (string tagName in usedTags)
-            {
-                if (!string.IsNullOrWhiteSpace(tags.GetTag(tagName)))
-                    presentCount++;
-            }
-
+            int present = usedTags.Count(t => !string.IsNullOrWhiteSpace(tags.GetTag(t)));
             if (usedTags.Count > 0)
             {
-                if (requireAllTags && presentCount < usedTags.Count) continue;
-                if (!requireAllTags && presentCount == 0) continue;
+                if (requireAllTags && present < usedTags.Count) continue;
+                if (!requireAllTags && present == 0) continue;
             }
 
             string built = pattern;
@@ -517,28 +336,73 @@ public static class RenameEngine
                 string val = tags.GetTag(tagName).Trim();
                 if (string.IsNullOrEmpty(val))
                     val = replaceMissingWithText ? missingReplacement : string.Empty;
-
-                built = ReplaceTagIgnoreCase(built, $"<{tagName}>", SanitizeFileNamePart(val));
+                built = built.Replace($"<{tagName}>", SanitizeFileNamePart(val), StringComparison.OrdinalIgnoreCase);
             }
 
             built = SanitizeFileNamePart(built).Trim();
             if (string.IsNullOrEmpty(built)) continue;
 
-            string dst = applyMode switch
+            item.NewName = applyMode switch
             {
-                Mp3ApplyMode.ReplaceFullName => built,
-                Mp3ApplyMode.InsertAtStart => built + item.NewName,
-                Mp3ApplyMode.InsertAtEnd => item.NewName + built,
+                TagApplyMode.ReplaceFullName => built,
+                TagApplyMode.InsertAtStart => built + item.NewName,
+                TagApplyMode.InsertAtEnd => item.NewName + built,
                 _ => built
             };
-
-            if (!string.Equals(item.NewName, dst, StringComparison.Ordinal))
-            {
-                item.NewName = dst;
-                affected++;
-            }
         }
-        return affected;
+    }
+
+    // ==================== EXIF (FOTOS JPEG) ====================
+
+    private static readonly string[] ExifTagNames =
+    {
+        "ExifData", "ExifDataISO", "ExifHora", "ExifAno", "ExifMes", "ExifDia", "ExifCamera", "ExifMarca", "ExifResolucao"
+    };
+
+    public static void ApplyExifPattern(
+        IList<FileItem> items, string pattern,
+        bool requireAllTags, bool replaceMissingWithText, string missingReplacement,
+        TagApplyMode applyMode)
+    {
+        if (string.IsNullOrWhiteSpace(pattern)) return;
+        var usedTags = ExifTagNames.Where(t => pattern.Contains($"<{t}>", StringComparison.OrdinalIgnoreCase)).ToList();
+
+        foreach (var item in items)
+        {
+            if (!item.IsSelected) continue;
+            if (!item.OriginalExtension.Equals("jpg", StringComparison.OrdinalIgnoreCase) &&
+                !item.OriginalExtension.Equals("jpeg", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var exif = item.GetExifInfo();
+            int present = usedTags.Count(t => !string.IsNullOrWhiteSpace(exif.GetTag(t)));
+            if (usedTags.Count > 0)
+            {
+                if (requireAllTags && present < usedTags.Count) continue;
+                if (!requireAllTags && present == 0) continue;
+            }
+
+            string built = pattern;
+            foreach (string tagName in ExifTagNames)
+            {
+                string val = exif.GetTag(tagName).Trim();
+                if (string.IsNullOrEmpty(val))
+                    val = replaceMissingWithText ? missingReplacement : string.Empty;
+                built = built.Replace($"<{tagName}>", SanitizeFileNamePart(val), StringComparison.OrdinalIgnoreCase);
+            }
+
+            built = built.Replace("<atual>", item.NewName, StringComparison.OrdinalIgnoreCase);
+            built = SanitizeFileNamePart(built).Trim();
+            if (string.IsNullOrEmpty(built)) continue;
+
+            item.NewName = applyMode switch
+            {
+                TagApplyMode.ReplaceFullName => built,
+                TagApplyMode.InsertAtStart => built + item.NewName,
+                TagApplyMode.InsertAtEnd => item.NewName + built,
+                _ => built
+            };
+        }
     }
 
     public static string SanitizeFileNamePart(string value)
@@ -546,92 +410,90 @@ public static class RenameEngine
         if (string.IsNullOrEmpty(value)) return value;
         var sb = new StringBuilder(value.Length);
         foreach (char c in value)
-        {
-            if (Array.IndexOf(InvalidFileNameChars, c) < 0)
-                sb.Append(c);
-        }
+            if (Array.IndexOf(InvalidFileNameChars, c) < 0) sb.Append(c);
         return sb.ToString();
     }
 
-    // ==================== ABA: EXPRESSÕES REGULARES ====================
+    // ==================== REGEX ====================
 
-    public static int ApplyRegex(
-        IList<FileItem> items,
-        string pattern,
-        string replacement,
-        bool firstOnly,
-        bool shortestMatch,
-        bool keepUnmatched,
-        bool caseSensitive)
+    public static void ApplyRegex(
+        IList<FileItem> items, string pattern, string replacement,
+        bool firstOnly, bool shortestMatch, bool keepUnmatched, bool caseSensitive)
     {
+        if (string.IsNullOrEmpty(pattern)) return;
         var regex = BoostRegexEngine.Compile(pattern, caseSensitive, shortestMatch);
-        int affected = 0;
-
         foreach (var item in items)
         {
-            string src = item.NewName;
-            string dst = BoostRegexEngine.Replace(src, regex, replacement, firstOnly, keepUnmatched);
-            if (!string.Equals(src, dst, StringComparison.Ordinal))
-            {
-                item.NewName = dst;
-                affected++;
-            }
+            if (!item.IsSelected) continue;
+            item.NewName = BoostRegexEngine.Replace(item.NewName, regex, replacement, firstOnly, keepUnmatched);
         }
-        return affected;
     }
 
-    // ==================== VALIDAÇÃO E EXECUÇÃO SEGURA EM DISCO ====================
+    // ==================== DETECÇÃO DE CONFLITOS (LISTA + DISCO) ====================
 
-    public static HashSet<int> FindConflictIndices(IList<FileItem> items)
+    public static int RefreshConflicts(IList<FileItem> items)
     {
-        var conflicts = new HashSet<int>();
-        var byTarget = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+        var activeSourceSet = new HashSet<string>(
+            items.Where(i => i.WillChange).Select(i => i.FullPath),
+            StringComparer.OrdinalIgnoreCase);
 
-        for (int i = 0; i < items.Count; i++)
+        var targetCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
         {
-            if (items[i].HasInvalidName)
-                conflicts.Add(i);
-
-            string target = items[i].NewFullPath;
-            if (!byTarget.TryGetValue(target, out var list))
-            {
-                list = new List<int>();
-                byTarget[target] = list;
-            }
-            list.Add(i);
+            string effectiveTarget = item.IsSelected ? item.NewFullPath : item.FullPath;
+            targetCounts[effectiveTarget] = targetCounts.TryGetValue(effectiveTarget, out int c) ? c + 1 : 1;
         }
 
-        foreach (var kv in byTarget)
+        int conflictCount = 0;
+        foreach (var item in items)
         {
-            if (kv.Value.Count > 1)
+            if (!item.WillChange)
             {
-                foreach (int idx in kv.Value)
-                    conflicts.Add(idx);
+                item.Conflict = FileConflictKind.None;
+                continue;
             }
+
+            if (item.HasInvalidName)
+            {
+                item.Conflict = FileConflictKind.InvalidName;
+                conflictCount++;
+                continue;
+            }
+
+            string target = item.NewFullPath;
+            if (targetCounts.TryGetValue(target, out int cnt) && cnt > 1)
+            {
+                item.Conflict = FileConflictKind.DuplicateInBatch;
+                conflictCount++;
+                continue;
+            }
+
+            bool isCaseOnlySameFile = string.Equals(item.FullPath, target, StringComparison.OrdinalIgnoreCase);
+            bool collidingWithBatchSource = activeSourceSet.Contains(target);
+
+            if (!isCaseOnlySameFile && !collidingWithBatchSource && File.Exists(target))
+            {
+                item.Conflict = FileConflictKind.AlreadyExistsOnDisk;
+                conflictCount++;
+                continue;
+            }
+
+            item.Conflict = FileConflictKind.None;
         }
 
-        return conflicts;
+        return conflictCount;
     }
 
-    /// <summary>
-    /// Executa a renomeação em lote de forma segura em duas fases para suportar
-    /// alterações apenas de maiúsculas/minúsculas no NTFS e trocas cíclicas (ex: 1->2, 2->1).
-    /// </summary>
-    public static BatchRenameResult ExecuteBatchRename(
-        IList<FileItem> items,
-        IProgress<(int Done, int Total)>? progress = null)
+    // ==================== EXECUÇÃO SEGURA EM DUAS FASES + DESFAZER ====================
+
+    public static BatchRenameResult ExecuteBatchRename(IList<FileItem> items, IProgress<(int Done, int Total)>? progress = null)
     {
         var result = new BatchRenameResult();
-        var toRename = items.Where(i => i.HasChanged).ToList();
+        var toRename = items.Where(i => i.WillChange).ToList();
         result.TotalChanged = toRename.Count;
         if (toRename.Count == 0) return result;
 
-        // Build set of source paths participating in this batch
-        var sourceSet = new HashSet<string>(
-            toRename.Select(i => i.FullPath),
-            StringComparer.OrdinalIgnoreCase);
-
-        // Phase 1: move items whose destination is another item's source (or case-only self rename) to temp paths
+        var sourceSet = new HashSet<string>(toRename.Select(i => i.FullPath), StringComparer.OrdinalIgnoreCase);
         var staged = new List<(FileItem Item, string CurrentPath, string FinalPath, bool UsedTemp)>();
         var targetClaimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -642,7 +504,6 @@ public static class RenameEngine
                 result.Errors.Add($"{item.OriginalFileName} -> Nome inválido: \"{item.NewFileName}\"");
                 continue;
             }
-
             if (!File.Exists(item.FullPath))
             {
                 result.Errors.Add($"{item.OriginalFileName} -> Arquivo original não encontrado.");
@@ -652,31 +513,28 @@ public static class RenameEngine
             string finalPath = item.NewFullPath;
             if (!targetClaimed.Add(finalPath))
             {
-                result.Errors.Add($"{item.OriginalFileName} -> Conflito de destino duplicado: \"{item.NewFileName}\"");
+                result.Errors.Add($"{item.OriginalFileName} -> Conflito duplicado: \"{item.NewFileName}\"");
                 continue;
             }
 
-            bool isCaseOnlySameFile = string.Equals(item.FullPath, finalPath, StringComparison.OrdinalIgnoreCase);
-            bool collidesWithOtherSource = !isCaseOnlySameFile && sourceSet.Contains(finalPath);
+            bool isCaseOnly = string.Equals(item.FullPath, finalPath, StringComparison.OrdinalIgnoreCase);
+            bool collidesWithSource = !isCaseOnly && sourceSet.Contains(finalPath);
 
-            if (!isCaseOnlySameFile && !collidesWithOtherSource && File.Exists(finalPath))
+            if (!isCaseOnly && !collidesWithSource && File.Exists(finalPath))
             {
-                result.Errors.Add($"{item.OriginalFileName} -> Já existe um arquivo chamado \"{item.NewFileName}\".");
+                result.Errors.Add($"{item.OriginalFileName} -> Já existe no disco: \"{item.NewFileName}\"");
                 continue;
             }
 
-            if (isCaseOnlySameFile || collidesWithOtherSource)
+            if (isCaseOnly || collidesWithSource)
             {
-                string tempPath = Path.Combine(item.Directory, $".__rt_tmp_{Guid.NewGuid():N}");
+                string tempPath = Path.Combine(item.Directory, $".__re_tmp_{Guid.NewGuid():N}");
                 try
                 {
                     File.Move(item.FullPath, tempPath);
                     staged.Add((item, tempPath, finalPath, true));
                 }
-                catch (Exception ex)
-                {
-                    result.Errors.Add($"{item.OriginalFileName} -> {ex.Message}");
-                }
+                catch (Exception ex) { result.Errors.Add($"{item.OriginalFileName} -> {ex.Message}"); }
             }
             else
             {
@@ -684,7 +542,6 @@ public static class RenameEngine
             }
         }
 
-        // Phase 2: move every staged item to its final destination
         int done = 0;
         int total = staged.Count;
         foreach (var entry in staged)
@@ -694,10 +551,9 @@ public static class RenameEngine
             {
                 if (File.Exists(entry.FinalPath))
                 {
-                    // Rollback temp if needed
                     if (entry.UsedTemp && File.Exists(entry.CurrentPath))
                         File.Move(entry.CurrentPath, oldFullPath);
-                    result.Errors.Add($"{entry.Item.OriginalFileName} -> Destino já existe: \"{entry.Item.NewFileName}\".");
+                    result.Errors.Add($"{entry.Item.OriginalFileName} -> Destino já existe: \"{entry.Item.NewFileName}\"");
                 }
                 else
                 {
@@ -715,7 +571,6 @@ public static class RenameEngine
                 }
                 result.Errors.Add($"{entry.Item.OriginalFileName} -> {ex.Message}");
             }
-
             done++;
             progress?.Report((done, total));
         }
@@ -723,19 +578,14 @@ public static class RenameEngine
         return result;
     }
 
-    public static BatchRenameResult UndoDiskRename(
-        IReadOnlyList<DiskRenamePair> pairs,
-        IList<FileItem> currentItems)
+    public static BatchRenameResult UndoDiskRename(IReadOnlyList<DiskRenamePair> pairs, IList<FileItem> currentItems)
     {
         var result = new BatchRenameResult { TotalChanged = pairs.Count };
         if (pairs.Count == 0) return result;
 
-        var byCurrentPath = currentItems.ToDictionary(
-            i => i.FullPath,
-            StringComparer.OrdinalIgnoreCase);
-
-        // Two-phase reverse rename
+        var byCurrentPath = currentItems.ToDictionary(i => i.FullPath, StringComparer.OrdinalIgnoreCase);
         var staged = new List<(DiskRenamePair Pair, string TempPath)>();
+
         foreach (var p in pairs)
         {
             if (!File.Exists(p.NewFullPath))
@@ -744,16 +594,13 @@ public static class RenameEngine
                 continue;
             }
             string dir = Path.GetDirectoryName(p.NewFullPath) ?? string.Empty;
-            string tmp = Path.Combine(dir, $".__rt_undo_{Guid.NewGuid():N}");
+            string tmp = Path.Combine(dir, $".__re_undo_{Guid.NewGuid():N}");
             try
             {
                 File.Move(p.NewFullPath, tmp);
                 staged.Add((p, tmp));
             }
-            catch (Exception ex)
-            {
-                result.Errors.Add($"{Path.GetFileName(p.NewFullPath)} -> {ex.Message}");
-            }
+            catch (Exception ex) { result.Errors.Add($"{Path.GetFileName(p.NewFullPath)} -> {ex.Message}"); }
         }
 
         foreach (var (p, tmp) in staged)
@@ -774,7 +621,4 @@ public static class RenameEngine
 
         return result;
     }
-
-    private static string ReplaceTagIgnoreCase(string source, string tag, string value) =>
-        source.Replace(tag, value, StringComparison.OrdinalIgnoreCase);
 }

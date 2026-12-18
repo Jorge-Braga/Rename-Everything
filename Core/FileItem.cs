@@ -1,21 +1,101 @@
-namespace RenomearTudo.Core;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.CompilerServices;
 
-public sealed class FileItem
+namespace RenameEverything.Core;
+
+public enum FileConflictKind
+{
+    None,
+    InvalidName,
+    DuplicateInBatch,
+    AlreadyExistsOnDisk
+}
+
+public sealed class FileItem : INotifyPropertyChanged
 {
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
+
+    private bool _isSelected = true;
+    private string _newName;
+    private string _newExtension;
+    private FileConflictKind _conflict = FileConflictKind.None;
+
+    private Id3Tags? _cachedId3;
+    private ExifInfo? _cachedExif;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     public string FullPath { get; private set; }
     public string Directory { get; private set; }
     public string OriginalName { get; private set; }
     public string OriginalExtension { get; private set; }
-
-    public string NewName { get; set; }
-    public string NewExtension { get; set; }
-
     public DateTime LastWriteTime { get; private set; }
     public long SizeBytes { get; private set; }
 
-    private Id3Tags? _cachedId3;
+    /// <summary>Se preenchido pelo usuário (edição manual inline na prévia), sobrepõe a regra automática.</summary>
+    public string? ManualNameOverride { get; set; }
+    public string? ManualExtensionOverride { get; set; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected != value)
+            {
+                _isSelected = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(WillChange));
+            }
+        }
+    }
+
+    public string NewName
+    {
+        get => _newName;
+        set
+        {
+            if (_newName != value)
+            {
+                _newName = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(NewFileName));
+                OnPropertyChanged(nameof(HasChanged));
+                OnPropertyChanged(nameof(WillChange));
+            }
+        }
+    }
+
+    public string NewExtension
+    {
+        get => _newExtension;
+        set
+        {
+            if (_newExtension != value)
+            {
+                _newExtension = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(NewFileName));
+                OnPropertyChanged(nameof(HasChanged));
+                OnPropertyChanged(nameof(WillChange));
+            }
+        }
+    }
+
+    public FileConflictKind Conflict
+    {
+        get => _conflict;
+        set
+        {
+            if (_conflict != value)
+            {
+                _conflict = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasConflict));
+            }
+        }
+    }
 
     public FileItem(string fullPath)
     {
@@ -25,31 +105,9 @@ public sealed class FileItem
         string rawExt = Path.GetExtension(FullPath);
         OriginalExtension = rawExt.StartsWith('.') ? rawExt[1..] : rawExt;
 
-        NewName = OriginalName;
-        NewExtension = OriginalExtension;
-
+        _newName = OriginalName;
+        _newExtension = OriginalExtension;
         RefreshFileInfo();
-    }
-
-    private FileItem(FileItem source)
-    {
-        FullPath = source.FullPath;
-        Directory = source.Directory;
-        OriginalName = source.OriginalName;
-        OriginalExtension = source.OriginalExtension;
-        NewName = source.NewName;
-        NewExtension = source.NewExtension;
-        LastWriteTime = source.LastWriteTime;
-        SizeBytes = source.SizeBytes;
-        _cachedId3 = source._cachedId3;
-    }
-
-    public FileItem CloneForSimulation() => new(this);
-
-    public Id3Tags GetId3Tags()
-    {
-        _cachedId3 ??= Id3Reader.Read(FullPath);
-        return _cachedId3;
     }
 
     public void RefreshFileInfo()
@@ -60,6 +118,18 @@ public sealed class FileItem
             LastWriteTime = fi.LastWriteTime;
             SizeBytes = fi.Length;
         }
+    }
+
+    public Id3Tags GetId3Tags()
+    {
+        _cachedId3 ??= Id3Reader.Read(FullPath);
+        return _cachedId3;
+    }
+
+    public ExifInfo GetExifInfo()
+    {
+        _cachedExif ??= ExifReader.Read(FullPath);
+        return _cachedExif;
     }
 
     public string OriginalFileName =>
@@ -73,15 +143,29 @@ public sealed class FileItem
     public bool HasChanged =>
         !string.Equals(OriginalFileName, NewFileName, StringComparison.Ordinal);
 
+    public bool WillChange => IsSelected && HasChanged;
+
+    public bool HasConflict => Conflict != FileConflictKind.None;
+
     public bool HasInvalidName =>
         string.IsNullOrWhiteSpace(NewFileName) ||
         NewFileName.IndexOfAny(InvalidFileNameChars) >= 0 ||
         NewFileName is "." or "..";
 
-    public void RestoreOriginal()
+    public string SizeFormatted => $"{Math.Max(1, (SizeBytes + 1023) / 1024):N0} KB";
+
+    public string DateFormatted => LastWriteTime.ToString("dd/MM/yyyy HH:mm");
+
+    public void ResetToOriginal()
     {
         NewName = OriginalName;
         NewExtension = OriginalExtension;
+    }
+
+    public void ClearManualOverrides()
+    {
+        ManualNameOverride = null;
+        ManualExtensionOverride = null;
     }
 
     public void CommitNewPath(string newFullPath)
@@ -91,11 +175,21 @@ public sealed class FileItem
         OriginalName = Path.GetFileNameWithoutExtension(FullPath);
         string rawExt = Path.GetExtension(FullPath);
         OriginalExtension = rawExt.StartsWith('.') ? rawExt[1..] : rawExt;
+        ManualNameOverride = null;
+        ManualExtensionOverride = null;
+        _cachedId3 = null;
+        _cachedExif = null;
+        RefreshFileInfo();
         NewName = OriginalName;
         NewExtension = OriginalExtension;
-        _cachedId3 = null;
-        RefreshFileInfo();
+        Conflict = FileConflictKind.None;
+        OnPropertyChanged(nameof(OriginalName));
+        OnPropertyChanged(nameof(OriginalExtension));
+        OnPropertyChanged(nameof(OriginalFileName));
+        OnPropertyChanged(nameof(FullPath));
+        OnPropertyChanged(nameof(Directory));
     }
-}
 
-public readonly record struct PreviewSnapshotItem(string NewName, string NewExtension);
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}

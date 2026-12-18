@@ -1,0 +1,718 @@
+<Window x:Class="RenameEverything.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:RenameEverything.Core"
+        xmlns:ui="clr-namespace:RenameEverything.UI"
+        Title="{Binding [AppTitle], Source={x:Static core:Loc.Instance}}"
+        Width="1320" Height="780"
+        MinWidth="920" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        AllowDrop="True"
+        PreviewDragOver="Window_PreviewDragOver"
+        Drop="Window_Drop"
+        KeyDown="Window_KeyDown"
+        Closing="Window_Closing">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ==================== HEADER TOOLBAR ==================== -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushTheme}"
+                BorderThickness="0,0,0,1"
+                Padding="12,7">
+            <DockPanel LastChildFill="False">
+                <!-- Brand + Primary Actions -->
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <TextBlock Text="Rename Everything"
+                               FontSize="15" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,14,0"/>
+
+                    <Button Style="{StaticResource ToolbarButton}" Click="BtnAddFiles_Click"
+                            ToolTip="{Binding [AddFilesTip], Source={x:Static core:Loc.Instance}}" Margin="0,0,4,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="＋" FontWeight="Bold" Margin="0,0,5,0" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock Text="{Binding [AddFiles], Source={x:Static core:Loc.Instance}}"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource ToolbarButton}" Click="BtnListing_Click"
+                            ToolTip="{Binding [ListingTip], Source={x:Static core:Loc.Instance}}" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="☰" Margin="0,0,5,0"/>
+                            <TextBlock Text="{Binding [Listing], Source={x:Static core:Loc.Instance}}"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Border Width="1" Height="18" Background="{DynamicResource BorderBrushTheme}" Margin="2,0,10,0"/>
+
+                    <Button x:Name="BtnLayoutToggle" Style="{StaticResource ToolbarButton}" Click="BtnLayoutToggle_Click"
+                            ToolTip="{Binding [LayoutTip], Source={x:Static core:Loc.Instance}}" Margin="0,0,4,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="TxtLayoutIcon" Text="◫" Margin="0,0,5,0"/>
+                            <TextBlock x:Name="TxtLayoutLabel" Text="{Binding [LayoutRight], Source={x:Static core:Loc.Instance}}"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="BtnExplorerToggle" Style="{StaticResource ToolbarButton}" Click="BtnExplorerToggle_Click"
+                            ToolTip="{Binding [ExplorerTip], Source={x:Static core:Loc.Instance}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="📁" Margin="0,0,5,0"/>
+                            <TextBlock Text="{Binding [Explorer], Source={x:Static core:Loc.Instance}}"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Right Controls: Theme + 6 Vector Flags + About -->
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="BtnThemeToggle" Style="{StaticResource ToolbarButton}" Click="BtnThemeToggle_Click"
+                            ToolTip="{Binding [ThemeTip], Source={x:Static core:Loc.Instance}}" Margin="0,0,6,0" Padding="8,4">
+                        <TextBlock x:Name="TxtThemeIcon" Text="☀" FontSize="14"/>
+                    </Button>
+
+                    <Border Width="1" Height="18" Background="{DynamicResource BorderBrushTheme}" Margin="2,0,8,0"/>
+
+                    <!-- Language Flags Container (populated with crisp vector flags in code-behind) -->
+                    <StackPanel x:Name="FlagsPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0"/>
+
+                    <Border Width="1" Height="18" Background="{DynamicResource BorderBrushTheme}" Margin="4,0,6,0"/>
+
+                    <Button Style="{StaticResource ToolbarButton}" Click="BtnAbout_Click"
+                            ToolTip="{Binding [AboutTip], Source={x:Static core:Loc.Instance}}" Padding="8,4">
+                        <TextBlock Text="ℹ" FontSize="14"/>
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ==================== MAIN 3-PANE WORKSPACE ==================== -->
+        <Grid x:Name="OuterWorkspaceGrid" Grid.Row="1" Margin="8,8,8,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="560"/>
+                <ColumnDefinition x:Name="ColExplorerSplitter" Width="6"/>
+                <ColumnDefinition x:Name="ColExplorer" Width="285" MinWidth="190"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT + CENTER: Rules & Live Preview (switches between Right & Bottom layout!) -->
+            <Grid x:Name="WorkAreaGrid" Grid.Column="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="ColRules" Width="390" MinWidth="320"/>
+                    <ColumnDefinition x:Name="ColMidSplitter" Width="6"/>
+                    <ColumnDefinition x:Name="ColPreview" Width="*" MinWidth="300"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition x:Name="RowTop" Height="*"/>
+                    <RowDefinition x:Name="RowMidSplitter" Height="0"/>
+                    <RowDefinition x:Name="RowBottom" Height="0"/>
+                </Grid.RowDefinitions>
+
+                <!-- ========== PANE 1: RULES PANEL (ZERO 'Apply to Preview' buttons!) ========== -->
+                <Border x:Name="RulesPane" Grid.Column="0" Grid.Row="0"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrushTheme}"
+                        BorderThickness="1" CornerRadius="8" Padding="8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TabControl x:Name="RulesTabs" Grid.Row="0" SelectionChanged="RulesTabs_SelectionChanged">
+
+                            <!-- TAB 1: SUBSTITUIR -->
+                            <TabItem Header="{Binding [TabReplace], Source={x:Static core:Loc.Instance}}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpFindReplace], Source={x:Static core:Loc.Instance}}"/>
+                                                <TextBlock Text="{Binding [Find], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="TxtSubFind" TextChanged="RuleInput_Changed" Margin="0,0,0,7"/>
+                                                <TextBlock Text="{Binding [ReplaceWith], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="TxtSubReplace" TextChanged="RuleInput_Changed" Margin="0,0,0,8"/>
+                                                <CheckBox x:Name="ChkSubCase" Content="{Binding [CaseSensitive], Source={x:Static core:Loc.Instance}}"
+                                                          Checked="RuleInput_Changed" Unchecked="RuleInput_Changed" Margin="0,0,0,6"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton x:Name="RbSubAll" GroupName="SubOcc" IsChecked="True"
+                                                                 Content="{Binding [AllOccurrences], Source={x:Static core:Loc.Instance}}"
+                                                                 Checked="RuleInput_Changed" Margin="0,0,14,0"/>
+                                                    <RadioButton x:Name="RbSubFirst" GroupName="SubOcc"
+                                                                 Content="{Binding [FirstOnly], Source={x:Static core:Loc.Instance}}"
+                                                                 Checked="RuleInput_Changed"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpCase], Source={x:Static core:Loc.Instance}}"/>
+                                                <RadioButton x:Name="RbCaseNone" GroupName="CaseGrp" IsChecked="True" Content="{Binding [CaseNone], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbCaseLower" GroupName="CaseGrp" Content="{Binding [CaseLower], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbCaseUpper" GroupName="CaseGrp" Content="{Binding [CaseUpper], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbCaseSentence" GroupName="CaseGrp" Content="{Binding [CaseSentence], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbCaseTitle" GroupName="CaseGrp" Content="{Binding [CaseTitle], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbCaseTitleStop" GroupName="CaseGrp" Content="{Binding [CaseTitleStop], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpExtension], Source={x:Static core:Loc.Instance}}"/>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding [ChangeExtTo], Source={x:Static core:Loc.Instance}}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                    <TextBlock Grid.Column="1" Text="*." VerticalAlignment="Center" Margin="0,0,3,0"/>
+                                                    <TextBox x:Name="TxtExtNew" Grid.Column="2" TextChanged="RuleInput_Changed"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding [ReplaceInExt], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="16"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="TxtExtFind" Grid.Column="0" TextChanged="RuleInput_Changed" ToolTip="{Binding [Find], Source={x:Static core:Loc.Instance}}"/>
+                                                    <TextBlock Grid.Column="1" Text="→" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <TextBox x:Name="TxtExtPor" Grid.Column="2" TextChanged="RuleInput_Changed" ToolTip="{Binding [ReplaceWith], Source={x:Static core:Loc.Instance}}"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpCharAt], Source={x:Static core:Loc.Instance}}"/>
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="{Binding [Position], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                        <TextBox x:Name="TxtCharPos" Text="1" TextChanged="RuleInput_Changed"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="{Binding [IfCharIs], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                        <TextBox x:Name="TxtCharFind" MaxLength="1" TextChanged="RuleInput_Changed"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="{Binding [ReplaceWith], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                        <TextBox x:Name="TxtCharPor" MaxLength="1" TextChanged="RuleInput_Changed"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Style="{StaticResource MutedHint}" Text="{Binding [CharHint], Source={x:Static core:Loc.Instance}}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- TAB 2: INSERIR -->
+                            <TabItem Header="{Binding [TabInsert], Source={x:Static core:Loc.Instance}}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpInsertPos], Source={x:Static core:Loc.Instance}}"/>
+                                                <RadioButton x:Name="RbInsPrefix" GroupName="InsPos" IsChecked="True" Content="{Binding [Prefix], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <RadioButton x:Name="RbInsSuffix" GroupName="InsPos" Content="{Binding [Suffix], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton x:Name="RbInsPos" GroupName="InsPos" Content="{Binding [SpecificPos], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,8,0"/>
+                                                    <TextBox x:Name="TxtInsPos" Text="1" Width="64" IsEnabled="{Binding IsChecked, ElementName=RbInsPos}" TextChanged="RuleInput_Changed"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpInsertWhat], Source={x:Static core:Loc.Instance}}"/>
+                                                <RadioButton x:Name="RbInsText" GroupName="InsWhat" IsChecked="True" Content="{Binding [CustomText], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <TextBox x:Name="TxtInsText" IsEnabled="{Binding IsChecked, ElementName=RbInsText}" TextChanged="RuleInput_Changed" Margin="20,0,0,6"/>
+                                                <TextBlock Style="{StaticResource MutedHint}" Text="{Binding [SepHint], Source={x:Static core:Loc.Instance}}" Margin="20,0,0,10"/>
+
+                                                <RadioButton x:Name="RbInsDateLong" GroupName="InsWhat" Content="{Binding [DateLong], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <RadioButton x:Name="RbInsDateShort" GroupName="InsWhat" Content="{Binding [DateShort], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <RadioButton x:Name="RbInsDateTime" GroupName="InsWhat" Content="{Binding [DateTimeNow], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <RadioButton x:Name="RbInsFileDate" GroupName="InsWhat" Content="{Binding [FileDate], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- TAB 3: ELIMINAR -->
+                            <TabItem Header="{Binding [TabDelete], Source={x:Static core:Loc.Instance}}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpDeleteSpecial], Source={x:Static core:Loc.Instance}}"/>
+                                                <RadioButton x:Name="RbDelNone" GroupName="DelSpec" IsChecked="True" Content="{Binding [DelNone], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbDelAllSpaces" GroupName="DelSpec" Content="{Binding [DelAllSpaces], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbDelDupSpaces" GroupName="DelSpec" Content="{Binding [DelDupSpaces], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbDelAccents" GroupName="DelSpec" Content="{Binding [DelAccents], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbDelDigits" GroupName="DelSpec" Content="{Binding [DelDigits], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbDelTrim" GroupName="DelSpec" Content="{Binding [DelTrim], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpDeleteSub], Source={x:Static core:Loc.Instance}}"/>
+                                                <CheckBox x:Name="ChkDelSubEnabled" Content="{Binding [EnableDeleteSub], Source={x:Static core:Loc.Instance}}"
+                                                          Checked="RuleInput_Changed" Unchecked="RuleInput_Changed" Margin="0,0,0,10" FontWeight="SemiBold"/>
+
+                                                <StackPanel IsEnabled="{Binding IsChecked, ElementName=ChkDelSubEnabled}">
+                                                    <TextBlock Text="{Binding [StartPos], Source={x:Static core:Loc.Instance}}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                        <RadioButton x:Name="RbDelIniNum" GroupName="DelIni" IsChecked="True" Content="{Binding [ByNumber], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Width="115"/>
+                                                        <TextBox x:Name="TxtDelIniPos" Text="1" Width="64" TextChanged="RuleInput_Changed"/>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                        <RadioButton x:Name="RbDelIniChar" GroupName="DelIni" Content="{Binding [ByChar], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Width="115"/>
+                                                        <TextBox x:Name="TxtDelIniChar" MaxLength="1" Width="64" TextChanged="RuleInput_Changed"/>
+                                                    </StackPanel>
+
+                                                    <TextBlock Text="{Binding [EndPos], Source={x:Static core:Loc.Instance}}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                    <RadioButton x:Name="RbDelEndTotal" GroupName="DelEnd" IsChecked="True" Content="{Binding [UntilEnd], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                        <RadioButton x:Name="RbDelEndNum" GroupName="DelEnd" Content="{Binding [ByNumber], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Width="115"/>
+                                                        <TextBox x:Name="TxtDelEndPos" Text="1" Width="64" TextChanged="RuleInput_Changed"/>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <RadioButton x:Name="RbDelEndChar" GroupName="DelEnd" Content="{Binding [ByChar], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Width="115"/>
+                                                        <TextBox x:Name="TxtDelEndChar" MaxLength="1" Width="64" TextChanged="RuleInput_Changed"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- TAB 4: INDEXAR -->
+                            <TabItem Header="{Binding [TabIndex], Source={x:Static core:Loc.Instance}}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpIndexStyle], Source={x:Static core:Loc.Instance}}"/>
+                                                <CheckBox x:Name="ChkIdxEnabled" Content="{Binding [EnableIndex], Source={x:Static core:Loc.Instance}}"
+                                                          IsChecked="True" Checked="RuleInput_Changed" Unchecked="RuleInput_Changed" FontWeight="SemiBold" Margin="0,0,0,8"/>
+
+                                                <StackPanel IsEnabled="{Binding IsChecked, ElementName=ChkIdxEnabled}">
+                                                    <RadioButton x:Name="RbIdx1" GroupName="IdxFmt" Content="1, 2, 3, ..., 10" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                    <RadioButton x:Name="RbIdx2" GroupName="IdxFmt" IsChecked="True" Content="01, 02, 03, ..., 10" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                    <RadioButton x:Name="RbIdx3" GroupName="IdxFmt" Content="001, 002, 003..." Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                    <RadioButton x:Name="RbIdx4" GroupName="IdxFmt" Content="0001, 0002, 0003..." Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                    <RadioButton x:Name="RbIdx5" GroupName="IdxFmt" Content="00001, 00002..." Checked="RuleInput_Changed" Margin="0,0,0,10"/>
+
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="10"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="{Binding [StartAt], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                            <TextBox x:Name="TxtIdxStart" Text="1" TextChanged="RuleInput_Changed"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="{Binding [Increment], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                            <TextBox x:Name="TxtIdxStep" Text="1" TextChanged="RuleInput_Changed"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}" IsEnabled="{Binding IsChecked, ElementName=ChkIdxEnabled}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding [PrefixNum], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="TxtIdxPrefix" Text="" TextChanged="RuleInput_Changed" Margin="0,0,0,8"/>
+                                                <TextBlock Text="{Binding [SuffixNum], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="TxtIdxSuffix" Text=" - &lt;atual&gt;" TextChanged="RuleInput_Changed" Margin="0,0,0,6"/>
+                                                <TextBlock Style="{StaticResource MutedHint}" Text="{Binding [TagAtualHint], Source={x:Static core:Loc.Instance}}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- TAB 5: MP3 -->
+                            <TabItem Header="{Binding [TabMp3], Source={x:Static core:Loc.Instance}}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpMp3], Source={x:Static core:Loc.Instance}}"/>
+                                                <TextBlock Text="{Binding [Pattern], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="TxtMp3Pattern" Text="&lt;Artista&gt; - &lt;Titulo&gt;" TextChanged="RuleInput_Changed" Margin="0,0,0,8"/>
+                                                <WrapPanel Margin="0,0,0,4">
+                                                    <Button Content="+ &lt;Artista&gt;" Tag="&lt;Artista&gt;" Click="BtnInsertMp3Tag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;Titulo&gt;" Tag="&lt;Titulo&gt;" Click="BtnInsertMp3Tag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;Album&gt;" Tag="&lt;Album&gt;" Click="BtnInsertMp3Tag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;Numero&gt;" Tag="&lt;Numero&gt;" Click="BtnInsertMp3Tag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;Ano&gt;" Tag="&lt;Ano&gt;" Click="BtnInsertMp3Tag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;Genero&gt;" Tag="&lt;Genero&gt;" Click="BtnInsertMp3Tag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;Comentario&gt;" Tag="&lt;Comentario&gt;" Click="BtnInsertMp3Tag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding [RenameOnlyIf], Source={x:Static core:Loc.Instance}}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbMp3All" GroupName="Mp3Cond" IsChecked="True" Content="{Binding [AllTagsExist], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbMp3Any" GroupName="Mp3Cond" Content="{Binding [AtLeastOneTag], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,10"/>
+
+                                                <TextBlock Text="{Binding [IfTagMissing], Source={x:Static core:Loc.Instance}}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbMp3Blank" GroupName="Mp3Miss" IsChecked="True" Content="{Binding [LeaveBlank], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                    <RadioButton x:Name="RbMp3ReplaceMiss" GroupName="Mp3Miss" Content="{Binding [ReplaceMissingWith], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,6,0"/>
+                                                    <TextBox x:Name="TxtMp3Miss" Text="Desconhecido" Width="130" IsEnabled="{Binding IsChecked, ElementName=RbMp3ReplaceMiss}" TextChanged="RuleInput_Changed"/>
+                                                </StackPanel>
+
+                                                <TextBlock Text="{Binding [ApplyMode], Source={x:Static core:Loc.Instance}}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbMp3Full" GroupName="Mp3Mode" IsChecked="True" Content="{Binding [ModeFull], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,3"/>
+                                                <RadioButton x:Name="RbMp3Start" GroupName="Mp3Mode" Content="{Binding [ModeStart], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,3"/>
+                                                <RadioButton x:Name="RbMp3End" GroupName="Mp3Mode" Content="{Binding [ModeEnd], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- TAB 6: EXIF (FOTOS JPEG) -->
+                            <TabItem Header="{Binding [TabExif], Source={x:Static core:Loc.Instance}}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpExif], Source={x:Static core:Loc.Instance}}"/>
+                                                <TextBlock Text="{Binding [Pattern], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="TxtExifPattern" Text="&lt;ExifDataISO&gt;_&lt;atual&gt;" TextChanged="RuleInput_Changed" Margin="0,0,0,8"/>
+                                                <WrapPanel Margin="0,0,0,4">
+                                                    <Button Content="+ &lt;ExifDataISO&gt;" Tag="&lt;ExifDataISO&gt;" Click="BtnInsertExifTag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;ExifData&gt;" Tag="&lt;ExifData&gt;" Click="BtnInsertExifTag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;ExifHora&gt;" Tag="&lt;ExifHora&gt;" Click="BtnInsertExifTag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;ExifAno&gt;" Tag="&lt;ExifAno&gt;" Click="BtnInsertExifTag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;ExifMes&gt;" Tag="&lt;ExifMes&gt;" Click="BtnInsertExifTag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;ExifCamera&gt;" Tag="&lt;ExifCamera&gt;" Click="BtnInsertExifTag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;ExifResolucao&gt;" Tag="&lt;ExifResolucao&gt;" Click="BtnInsertExifTag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                    <Button Content="+ &lt;atual&gt;" Tag="&lt;atual&gt;" Click="BtnInsertExifTag_Click" Padding="6,3" FontSize="11.5" Margin="0,0,4,4"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding [RenameOnlyIf], Source={x:Static core:Loc.Instance}}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbExifAll" GroupName="ExifCond" IsChecked="True" Content="{Binding [AllTagsExist], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbExifAny" GroupName="ExifCond" Content="{Binding [AtLeastOneTag], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,10"/>
+
+                                                <TextBlock Text="{Binding [ApplyMode], Source={x:Static core:Loc.Instance}}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <RadioButton x:Name="RbExifFull" GroupName="ExifMode" IsChecked="True" Content="{Binding [ModeFull], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,3"/>
+                                                <RadioButton x:Name="RbExifStart" GroupName="ExifMode" Content="{Binding [ModeStart], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Margin="0,0,0,3"/>
+                                                <RadioButton x:Name="RbExifEnd" GroupName="ExifMode" Content="{Binding [ModeEnd], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- TAB 7: REGEX -->
+                            <TabItem Header="{Binding [TabRegex], Source={x:Static core:Loc.Instance}}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding [GrpRegex], Source={x:Static core:Loc.Instance}}"/>
+                                                <TextBlock Text="{Binding [RegexExpr], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="TxtRegexExpr" FontFamily="Consolas" TextChanged="RuleInput_Changed" Margin="0,0,0,8"/>
+                                                <TextBlock Text="{Binding [RegexReplace], Source={x:Static core:Loc.Instance}}" Margin="0,0,0,3"/>
+                                                <TextBox x:Name="TxtRegexSub" FontFamily="Consolas" TextChanged="RuleInput_Changed" Margin="0,0,0,10"/>
+
+                                                <CheckBox x:Name="ChkRegexFirst" Content="{Binding [RegexFirst], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Unchecked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <CheckBox x:Name="ChkRegexShortest" Content="{Binding [RegexShortest], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Unchecked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <CheckBox x:Name="ChkRegexKeep" IsChecked="True" Content="{Binding [RegexKeepUnmatched], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Unchecked="RuleInput_Changed" Margin="0,0,0,5"/>
+                                                <CheckBox x:Name="ChkRegexCase" Content="{Binding [CaseSensitive], Source={x:Static core:Loc.Instance}}" Checked="RuleInput_Changed" Unchecked="RuleInput_Changed"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource RuleCard}">
+                                            <WrapPanel>
+                                                <Button Content="{Binding [LoadTemplate], Source={x:Static core:Loc.Instance}}" Click="BtnLoadTemplate_Click" Margin="0,0,6,4"/>
+                                                <Button Content="{Binding [OpenRegex], Source={x:Static core:Loc.Instance}}" Click="BtnOpenRegex_Click" Margin="0,0,6,4"/>
+                                                <Button Content="{Binding [SaveRegex], Source={x:Static core:Loc.Instance}}" Click="BtnSaveRegex_Click" Margin="0,0,0,4"/>
+                                            </WrapPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                        </TabControl>
+
+                        <!-- Subtle footer inside Rules Pane: Reset active tab fields -->
+                        <DockPanel Grid.Row="1" Margin="2,6,2,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}"
+                                    Content="{Binding [ResetFields], Source={x:Static core:Loc.Instance}}"
+                                    Click="BtnResetTab_Click" Padding="8,4" FontSize="11.5"/>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Splitter between Rules & Preview -->
+                <GridSplitter x:Name="MidSplitter" Grid.Column="1" Grid.Row="0" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+
+                <!-- ========== PANE 2: UNIFIED FILES & LIVE PREVIEW PANEL ========== -->
+                <Border x:Name="PreviewPane" Grid.Column="2" Grid.Row="0"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrushTheme}"
+                        BorderThickness="1" CornerRadius="8" Padding="10,8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Preview Top Header -->
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding [PreviewHeader], Source={x:Static core:Loc.Instance}}"
+                                       FontSize="13.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtPreviewCounts" DockPanel.Dock="Right"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       FontSize="12"/>
+                        </DockPanel>
+
+                        <!-- Filter & List Ordering Toolbar -->
+                        <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <Button Content="▲" Click="BtnMoveUp_Click" Padding="7,4" Margin="2,0" ToolTip="Subir"/>
+                                <Button Content="▼" Click="BtnMoveDown_Click" Padding="7,4" Margin="2,0" ToolTip="Descer"/>
+                                <ComboBox x:Name="CmbSort" Width="96" Margin="4,0" SelectionChanged="CmbSort_SelectionChanged" VerticalAlignment="Center"/>
+                                <Button Content="✕" Click="BtnRemoveSelected_Click" Padding="7,4" Margin="2,0" Foreground="{DynamicResource DangerFgBrush}" ToolTip="Remover (Delete)"/>
+                                <Button Content="{Binding [ClearList], Source={x:Static core:Loc.Instance}}" Click="BtnClearList_Click" Padding="8,4" Margin="2,0,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <CheckBox x:Name="ChkToggleAll" IsChecked="True" Click="ChkToggleAll_Click" Margin="2,0,8,0"/>
+                                <TextBox x:Name="TxtSearch" Width="140" TextChanged="TxtSearch_TextChanged"
+                                         ToolTip="{Binding [SearchPlaceholder], Source={x:Static core:Loc.Instance}}" Margin="0,0,6,0"/>
+                                <RadioButton x:Name="RbFilterAll" GroupName="PrevFilt" IsChecked="True" Content="{Binding [FilterAll], Source={x:Static core:Loc.Instance}}" Checked="FilterMode_Changed" Margin="0,0,8,0"/>
+                                <RadioButton x:Name="RbFilterChanged" GroupName="PrevFilt" Content="{Binding [FilterChanged], Source={x:Static core:Loc.Instance}}" Checked="FilterMode_Changed" Margin="0,0,8,0"/>
+                                <RadioButton x:Name="RbFilterConflicts" GroupName="PrevFilt" Content="{Binding [FilterConflicts], Source={x:Static core:Loc.Instance}}" Checked="FilterMode_Changed"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Virtualized Live Preview List -->
+                        <ListView x:Name="LvPreview" Grid.Row="2"
+                                  Background="{DynamicResource InputBgBrush}"
+                                  BorderBrush="{DynamicResource BorderBrushTheme}"
+                                  BorderThickness="1"
+                                  VirtualizingStackPanel.IsVirtualizing="True"
+                                  VirtualizingStackPanel.VirtualizationMode="Recycling"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                  MouseDoubleClick="LvPreview_MouseDoubleClick"
+                                  KeyDown="LvPreview_KeyDown">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Padding" Value="4,3"/>
+                                    <Setter Property="BorderThickness" Value="0,0,0,0.5"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushTheme}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding WillChange}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource SuccessRowBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource DangerRowBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Width="32">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Click="ItemCheckBox_Click"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Width="220">
+                                        <GridViewColumn.Header>
+                                            <TextBlock Text="{Binding [ColOriginal], Source={x:Static core:Loc.Instance}}"/>
+                                        </GridViewColumn.Header>
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding OriginalFileName}" TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.ToolTip>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding FullPath}" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding DateFormatted}"/>
+                                                            <TextBlock Text="{Binding SizeFormatted}"/>
+                                                        </StackPanel>
+                                                    </TextBlock.ToolTip>
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Width="250">
+                                        <GridViewColumn.Header>
+                                            <TextBlock Text="{Binding [ColNewName], Source={x:Static core:Loc.Instance}}"/>
+                                        </GridViewColumn.Header>
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ui:DiffTextBlock OriginalText="{Binding OriginalFileName}"
+                                                                  UpdatedText="{Binding NewFileName}"
+                                                                  HasConflict="{Binding HasConflict}"
+                                                                  TextTrimming="CharacterEllipsis"
+                                                                  ToolTip="{Binding NewFileName}"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Width="110">
+                                        <GridViewColumn.Header>
+                                            <TextBlock Text="{Binding [ColStatus], Source={x:Static core:Loc.Instance}}"/>
+                                        </GridViewColumn.Header>
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock x:Name="TxtStatusCell" FontSize="11.5" HorizontalAlignment="Left"
+                                                           Text="{Binding Converter={x:Static ui:StatusTextConverter.Instance}}"/>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding WillChange}" Value="True">
+                                                        <Setter TargetName="TxtStatusCell" Property="Foreground" Value="{DynamicResource DiffAddedFgBrush}"/>
+                                                        <Setter TargetName="TxtStatusCell" Property="FontWeight" Value="SemiBold"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                                                        <Setter TargetName="TxtStatusCell" Property="Foreground" Value="{DynamicResource DangerFgBrush}"/>
+                                                        <Setter TargetName="TxtStatusCell" Property="FontWeight" Value="SemiBold"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+
+                        <!-- Footer: ONLY THE TWO MAIN ACTION BUTTONS (Undo + Apply) -->
+                        <DockPanel Grid.Row="3" Margin="0,10,0,2">
+                            <CheckBox x:Name="ChkClearAfterApply" DockPanel.Dock="Left"
+                                      Content="{Binding [ClearAfterApply], Source={x:Static core:Loc.Instance}}"
+                                      Checked="ChkClearAfterApply_Changed" Unchecked="ChkClearAfterApply_Changed"
+                                      VerticalAlignment="Center"/>
+
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                <Button x:Name="BtnUndo" Click="BtnUndo_Click" IsEnabled="False"
+                                        Margin="0,0,8,0" MinWidth="115" Padding="12,7">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="↩" Margin="0,0,6,0" FontWeight="Bold"/>
+                                        <TextBlock x:Name="TxtUndoBtn" Text="{Binding [BtnUndo], Source={x:Static core:Loc.Instance}}"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <Button x:Name="BtnApply" Style="{StaticResource PrimaryApplyButton}"
+                                        Click="BtnApply_Click" MinWidth="136">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="✔" Foreground="White" Margin="0,0,6,0" FontWeight="Bold"/>
+                                        <TextBlock x:Name="TxtApplyBtn" Foreground="White" Text="{Binding [BtnApply], Source={x:Static core:Loc.Instance}}"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Splitter between WorkArea & Explorer -->
+            <GridSplitter x:Name="ExplorerSplitter" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
+
+            <!-- ========== PANE 3: INTEGRATED FOLDER EXPLORER (RIGHT SIDE) ========== -->
+            <Border x:Name="ExplorerPane" Grid.Column="2"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrushTheme}"
+                    BorderThickness="1" CornerRadius="8" Padding="9,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding [ExplorerHeader], Source={x:Static core:Loc.Instance}}"
+                                   FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}"
+                                Content="↻" Click="BtnRefreshExplorer_Click" Padding="6,2" FontSize="14"/>
+                    </DockPanel>
+
+                    <!-- Direct Path Box -->
+                    <TextBox x:Name="TxtExplorerPath" Grid.Row="1" Margin="0,0,0,6"
+                             KeyDown="TxtExplorerPath_KeyDown" FontSize="11.5"/>
+
+                    <!-- Quick Filter + Subfolders + Hidden -->
+                    <WrapPanel Grid.Row="2" Margin="0,0,0,6" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding [ExtFilter], Source={x:Static core:Loc.Instance}}" VerticalAlignment="Center" Margin="0,0,4,2" FontSize="11.5"/>
+                        <TextBox x:Name="TxtExplorerExt" Text="*" Width="60" Padding="4,2" FontSize="11.5"
+                                 TextChanged="ExplorerFilter_Changed" Margin="0,0,8,2"/>
+                        <CheckBox x:Name="ChkExplorerSub" Content="{Binding [Subfolders], Source={x:Static core:Loc.Instance}}"
+                                  FontSize="11.5" Checked="ExplorerFilter_Changed" Unchecked="ExplorerFilter_Changed" Margin="0,0,8,2"/>
+                        <CheckBox x:Name="ChkExplorerHidden" Content="{Binding [HiddenFiles], Source={x:Static core:Loc.Instance}}"
+                                  FontSize="11.5" Checked="ExplorerFilter_Changed" Unchecked="ExplorerFilter_Changed" Margin="0,0,0,2"/>
+                    </WrapPanel>
+
+                    <!-- Folder TreeView -->
+                    <TreeView x:Name="TreeExplorer" Grid.Row="3"
+                              Background="{DynamicResource InputBgBrush}"
+                              BorderBrush="{DynamicResource BorderBrushTheme}"
+                              BorderThickness="1"
+                              Padding="2"/>
+
+                    <TextBlock Grid.Row="4" Style="{StaticResource MutedHint}"
+                               Text="{Binding [ExplorerHint], Source={x:Static core:Loc.Instance}}"
+                               FontSize="11" Margin="2,6,2,0"/>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ==================== STATUS BAR ==================== -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushTheme}"
+                BorderThickness="0,1,0,0"
+                Padding="12,5">
+            <DockPanel>
+                <ProgressBar x:Name="ProgressBarMain" DockPanel.Dock="Right" Width="150" Height="10"
+                             Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" VerticalAlignment="Center"/>
+                <TextBlock x:Name="TxtStatus" Text="{Binding [StatusReady], Source={x:Static core:Loc.Instance}}"
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

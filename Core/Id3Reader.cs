@@ -1,7 +1,8 @@
+using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace RenomearTudo.Core;
+namespace RenameEverything.Core;
 
 public sealed class Id3Tags
 {
@@ -15,13 +16,13 @@ public sealed class Id3Tags
 
     public string GetTag(string tagName) => tagName.ToLowerInvariant() switch
     {
-        "titulo" or "título" => Titulo,
-        "artista" => Artista,
+        "titulo" or "título" or "title" => Titulo,
+        "artista" or "artist" => Artista,
         "album" or "álbum" => Album,
-        "genero" or "gênero" => Genero,
-        "ano" => Ano,
-        "comentario" or "comentário" => Comentario,
-        "numero" or "número" => Numero,
+        "genero" or "gênero" or "genre" => Genero,
+        "ano" or "year" => Ano,
+        "comentario" or "comentário" or "comment" => Comentario,
+        "numero" or "número" or "track" => Numero,
         _ => string.Empty
     };
 }
@@ -64,10 +65,7 @@ public static class Id3Reader
             ReadId3v2(fs, tags);
             ReadId3v1Fallback(fs, tags);
         }
-        catch
-        {
-            // Arquivo ilegível ou corrompido: retorna o que foi possível ler
-        }
+        catch { }
 
         return tags;
     }
@@ -97,7 +95,6 @@ public static class Id3Reader
         }
 
         int pos = 0;
-        // Extended header (bit 6)
         if ((flags & 0x40) != 0 && pos + 4 <= bytesRead)
         {
             int extSize = major >= 4 ? ReadSyncSafeInt(data, pos) : ReadBigEndianInt(data, pos);
@@ -141,7 +138,6 @@ public static class Id3Reader
                     sliceLen = frameSlice.Length;
                 }
 
-                // Skip data length indicator if set (ID3v2.4 bit 0 of flags2)
                 if (major == 4 && (frameFlags2 & 0x01) != 0 && sliceLen >= 4)
                 {
                     sliceOffset += 4;
@@ -161,20 +157,16 @@ public static class Id3Reader
         switch (id)
         {
             case "TIT2" or "TT2":
-                if (string.IsNullOrEmpty(tags.Titulo))
-                    tags.Titulo = DecodeTextFrame(data, offset, length);
+                if (string.IsNullOrEmpty(tags.Titulo)) tags.Titulo = DecodeTextFrame(data, offset, length);
                 break;
             case "TPE1" or "TP1":
-                if (string.IsNullOrEmpty(tags.Artista))
-                    tags.Artista = DecodeTextFrame(data, offset, length);
+                if (string.IsNullOrEmpty(tags.Artista)) tags.Artista = DecodeTextFrame(data, offset, length);
                 break;
             case "TALB" or "TAL":
-                if (string.IsNullOrEmpty(tags.Album))
-                    tags.Album = DecodeTextFrame(data, offset, length);
+                if (string.IsNullOrEmpty(tags.Album)) tags.Album = DecodeTextFrame(data, offset, length);
                 break;
             case "TCON" or "TCO":
-                if (string.IsNullOrEmpty(tags.Genero))
-                    tags.Genero = NormalizeGenre(DecodeTextFrame(data, offset, length));
+                if (string.IsNullOrEmpty(tags.Genero)) tags.Genero = NormalizeGenre(DecodeTextFrame(data, offset, length));
                 break;
             case "TYER" or "TDRC" or "TYE":
                 if (string.IsNullOrEmpty(tags.Ano))
@@ -192,36 +184,27 @@ public static class Id3Reader
                 }
                 break;
             case "COMM" or "COM":
-                if (string.IsNullOrEmpty(tags.Comentario))
-                    tags.Comentario = DecodeCommentFrame(data, offset, length);
+                if (string.IsNullOrEmpty(tags.Comentario)) tags.Comentario = DecodeCommentFrame(data, offset, length);
                 break;
         }
     }
 
     private static string DecodeTextFrame(byte[] data, int offset, int length)
-    {
-        byte enc = data[offset];
-        return DecodeString(enc, data, offset + 1, length - 1).Trim('\0', ' ');
-    }
+        => DecodeString(data[offset], data, offset + 1, length - 1).Trim('\0', ' ');
 
     private static string DecodeCommentFrame(byte[] data, int offset, int length)
     {
         if (length <= 4) return string.Empty;
         byte enc = data[offset];
-        int start = offset + 4; // skip encoding (1) + language (3)
+        int start = offset + 4;
         int end = offset + length;
 
         if (enc is 1 or 2)
         {
-            // UTF-16 null-terminated short description (2 zero bytes aligned)
             int i = start;
             while (i + 1 < end)
             {
-                if (data[i] == 0 && data[i + 1] == 0)
-                {
-                    i += 2;
-                    break;
-                }
+                if (data[i] == 0 && data[i + 1] == 0) { i += 2; break; }
                 i += 2;
             }
             if (i < end) return DecodeString(enc, data, i, end - i).Trim('\0', ' ');
@@ -230,7 +213,7 @@ public static class Id3Reader
         {
             int i = start;
             while (i < end && data[i] != 0) i++;
-            i++; // skip null separator
+            i++;
             if (i < end) return DecodeString(enc, data, i, end - i).Trim('\0', ' ');
         }
         return string.Empty;
@@ -294,22 +277,18 @@ public static class Id3Reader
         if (string.IsNullOrEmpty(tags.Album)) tags.Album = ReadField(63, 30);
         if (string.IsNullOrEmpty(tags.Ano)) tags.Ano = ReadField(93, 4);
 
-        // ID3v1.1 track number is stored in byte 126 when byte 125 == 0
         if (buf[125] == 0 && buf[126] != 0)
         {
             if (string.IsNullOrEmpty(tags.Comentario)) tags.Comentario = ReadField(97, 28);
             if (string.IsNullOrEmpty(tags.Numero)) tags.Numero = buf[126].ToString();
         }
-        else
+        else if (string.IsNullOrEmpty(tags.Comentario))
         {
-            if (string.IsNullOrEmpty(tags.Comentario)) tags.Comentario = ReadField(97, 30);
+            tags.Comentario = ReadField(97, 30);
         }
 
-        if (string.IsNullOrEmpty(tags.Genero))
-        {
-            int g = buf[127];
-            if (g < Id3v1Genres.Length) tags.Genero = Id3v1Genres[g];
-        }
+        if (string.IsNullOrEmpty(tags.Genero) && buf[127] < Id3v1Genres.Length)
+            tags.Genero = Id3v1Genres[buf[127]];
     }
 
     private static int ReadSyncSafeInt(byte[] b, int o) =>
@@ -324,8 +303,7 @@ public static class Id3Reader
         for (int i = 0; i < len; i++)
         {
             list.Add(src[i]);
-            if (src[i] == 0xFF && i + 1 < len && src[i + 1] == 0x00)
-                i++;
+            if (src[i] == 0xFF && i + 1 < len && src[i + 1] == 0x00) i++;
         }
         return list.ToArray();
     }

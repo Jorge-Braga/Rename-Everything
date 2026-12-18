@@ -1,4 +1,4 @@
-name: Build & Release Portable
+name: Build & Release Portable + Lite
 
 on:
   push:
@@ -26,17 +26,17 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          if ($tag.StartsWith("v")) { $v = $tag.Substring(1) } else { $v = "3.0.0" }
+          if ($tag.StartsWith("v")) { $v = $tag.Substring(1) } else { $v = "4.0.0" }
           echo "version=$v" >> $env:GITHUB_OUTPUT
 
-      - name: Build Portable Package
+      - name: Build Portable & Lite Packages
         shell: pwsh
         run: .\build-portable.ps1 -Version "${{ steps.ver.outputs.version }}"
 
-      - name: Upload Artifact
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: RenameEverything-Portable-win-x64
+          name: RenameEverything-win-x64
           path: |
             release/*.zip
             release/SHA256SUMS.txt

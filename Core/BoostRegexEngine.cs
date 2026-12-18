@@ -1,7 +1,8 @@
+using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace RenomearTudo.Core;
+namespace RenameEverything.Core;
 
 public sealed class RegexTemplate
 {
@@ -28,23 +29,22 @@ public sealed class RegexTemplate
 
         foreach (string rawLine in content.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
         {
-            string line = rawLine;
-            if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('['))
+            if (string.IsNullOrWhiteSpace(rawLine) || rawLine.TrimStart().StartsWith('['))
                 continue;
-            int eq = line.IndexOf('=');
+            int eq = rawLine.IndexOf('=');
             if (eq <= 0) continue;
 
-            string key = line[..eq].Trim();
-            string val = line[(eq + 1)..].Trim();
+            string key = rawLine[..eq].Trim();
+            string val = rawLine[(eq + 1)..].Trim();
 
             switch (key)
             {
                 case "Expressao": tpl.Expressao = val; break;
                 case "SubstituirPor": tpl.SubstituirPor = val; break;
-                case "LocalizarApenasPrimeira": tpl.LocalizarApenasPrimeira = val.Trim() == "1"; break;
-                case "LocalizarMenorOcorrencia": tpl.LocalizarMenorOcorrencia = val.Trim() == "1"; break;
-                case "ManterRestoInalterado": tpl.ManterRestoInalterado = val.Trim() != "0"; break;
-                case "CaseSensitive": tpl.CaseSensitive = val.Trim() == "1"; break;
+                case "LocalizarApenasPrimeira": tpl.LocalizarApenasPrimeira = val == "1"; break;
+                case "LocalizarMenorOcorrencia": tpl.LocalizarMenorOcorrencia = val == "1"; break;
+                case "ManterRestoInalterado": tpl.ManterRestoInalterado = val != "0"; break;
+                case "CaseSensitive": tpl.CaseSensitive = val == "1"; break;
                 case "Descricao": tpl.Descricao = val; break;
             }
         }
@@ -67,22 +67,11 @@ public sealed class RegexTemplate
 
     private static string DecodeSmart(byte[] bytes)
     {
-        // Try strict UTF-8 first; if invalid bytes are present, fall back to Windows-1252 / Latin-1
-        try
-        {
-            return new UTF8Encoding(false, true).GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            return Encoding.Latin1.GetString(bytes);
-        }
+        try { return new UTF8Encoding(false, true).GetString(bytes); }
+        catch (DecoderFallbackException) { return Encoding.Latin1.GetString(bytes); }
     }
 }
 
-/// <summary>
-/// Motor de Expressões Regulares compatível com a sintaxe Perl / Boost.Regex
-/// usada no Renomear Tudo original (incluindo \&lt;, \&gt;, ?Ntrue:false, ( ) e modo menor ocorrência).
-/// </summary>
 public static class BoostRegexEngine
 {
     public static Regex Compile(string pattern, bool caseSensitive, bool shortestMatch)
@@ -93,12 +82,7 @@ public static class BoostRegexEngine
         return new Regex(converted, opts, TimeSpan.FromSeconds(2));
     }
 
-    public static string Replace(
-        string input,
-        Regex regex,
-        string replacementFormat,
-        bool firstOnly,
-        bool keepUnmatched)
+    public static string Replace(string input, Regex regex, string replacementFormat, bool firstOnly, bool keepUnmatched)
     {
         if (keepUnmatched)
         {
@@ -108,14 +92,11 @@ public static class BoostRegexEngine
                 firstOnly ? 1 : int.MaxValue);
         }
 
-        // ManterRestoInalterado = false: retorna apenas os trechos substituídos
         var sb = new StringBuilder();
         var matches = regex.Matches(input);
         int limit = firstOnly ? Math.Min(1, matches.Count) : matches.Count;
         for (int i = 0; i < limit; i++)
-        {
             sb.Append(EvaluateBoostFormat(replacementFormat, matches[i]));
-        }
         return sb.ToString();
     }
 
@@ -131,82 +112,45 @@ public static class BoostRegexEngine
             if (c == '\\' && i + 1 < pattern.Length)
             {
                 char next = pattern[i + 1];
-                if (!inCharClass && next == '<')
-                {
-                    sb.Append(@"(?<!\w)(?=\w)");
-                    i++;
-                    continue;
-                }
-                if (!inCharClass && next == '>')
-                {
-                    sb.Append(@"(?<=\w)(?!\w)");
-                    i++;
-                    continue;
-                }
+                if (!inCharClass && next == '<') { sb.Append(@"(?<!\w)(?=\w)"); i++; continue; }
+                if (!inCharClass && next == '>') { sb.Append(@"(?<=\w)(?!\w)"); i++; continue; }
                 sb.Append(c);
                 sb.Append(next);
                 i++;
                 continue;
             }
 
-            if (c == '[' && !inCharClass)
-            {
-                inCharClass = true;
-                sb.Append(c);
-                continue;
-            }
-
-            if (c == ']' && inCharClass)
-            {
-                inCharClass = false;
-                sb.Append(c);
-                continue;
-            }
+            if (c == '[' && !inCharClass) { inCharClass = true; sb.Append(c); continue; }
+            if (c == ']' && inCharClass) { inCharClass = false; sb.Append(c); continue; }
 
             sb.Append(c);
 
             if (shortestMatch && !inCharClass)
             {
-                bool isQuantifier = c is '*' or '+';
-                bool isOptionalQuantifier = c == '?' && sb.Length >= 2 && sb[^2] != '(' && sb[^2] != '*' && sb[^2] != '+' && sb[^2] != '?';
-                bool isBraceQuantifier = c == '}';
-
-                if (isQuantifier || isOptionalQuantifier || isBraceQuantifier)
-                {
-                    bool alreadyLazy = i + 1 < pattern.Length && pattern[i + 1] == '?';
-                    if (!alreadyLazy)
-                        sb.Append('?');
-                }
+                bool isQ = c is '*' or '+';
+                bool isOpt = c == '?' && sb.Length >= 2 && sb[^2] != '(' && sb[^2] != '*' && sb[^2] != '+' && sb[^2] != '?';
+                bool isBrace = c == '}';
+                if ((isQ || isOpt || isBrace) && !(i + 1 < pattern.Length && pattern[i + 1] == '?'))
+                    sb.Append('?');
             }
         }
-
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Avalia strings de substituição no formato Boost.Regex / Perl:
-    /// - $0..$9, ${10}, \1..\9, $&amp;
-    /// - Condicionais ?Ntrue:false (encadeáveis, ex: ?1a:?2e:c ou ?1:( ))
-    /// - Agrupamento (...) para delimitar texto em condicionais (ex: ( ) gera um espaço)
-    /// - Escapes \(, \), \?, \:, \\, \$, \n, \t
-    /// </summary>
     public static string EvaluateBoostFormat(string fmt, Match match)
     {
         int pos = 0;
-        return EvalSegment(fmt, ref pos, match, stopChars: null);
+        return EvalSegment(fmt, ref pos, match, null);
     }
 
     private static string EvalSegment(string fmt, ref int pos, Match match, char[]? stopChars)
     {
         var sb = new StringBuilder();
-
         while (pos < fmt.Length)
         {
             char c = fmt[pos];
-            if (stopChars != null && Array.IndexOf(stopChars, c) >= 0)
-                break;
+            if (stopChars != null && Array.IndexOf(stopChars, c) >= 0) break;
 
-            // Escape
             if (c == '\\' && pos + 1 < fmt.Length)
             {
                 char next = fmt[pos + 1];
@@ -218,34 +162,16 @@ public static class BoostRegexEngine
                     pos += 2;
                     continue;
                 }
-
-                sb.Append(next switch
-                {
-                    't' => '\t',
-                    'r' => '\r',
-                    'n' => '\n',
-                    _ => next
-                });
+                sb.Append(next switch { 't' => '\t', 'r' => '\r', 'n' => '\n', _ => next });
                 pos += 2;
                 continue;
             }
 
-            // Backreference $N, ${N}, $&
             if (c == '$' && pos + 1 < fmt.Length)
             {
                 char next = fmt[pos + 1];
-                if (next == '&')
-                {
-                    sb.Append(match.Value);
-                    pos += 2;
-                    continue;
-                }
-                if (next == '$')
-                {
-                    sb.Append('$');
-                    pos += 2;
-                    continue;
-                }
+                if (next == '&') { sb.Append(match.Value); pos += 2; continue; }
+                if (next == '$') { sb.Append('$'); pos += 2; continue; }
                 if (next == '{')
                 {
                     int close = fmt.IndexOf('}', pos + 2);
@@ -267,20 +193,18 @@ public static class BoostRegexEngine
                 }
             }
 
-            // Grouping (...) in Boost format
             if (c == '(')
             {
-                pos++; // consume '('
+                pos++;
                 string inner = EvalSegment(fmt, ref pos, match, new[] { ')' });
                 if (pos < fmt.Length && fmt[pos] == ')') pos++;
                 sb.Append(inner);
                 continue;
             }
 
-            // Conditional ?Ntrue:false (or ?{N}true:false)
             if (c == '?' && pos + 1 < fmt.Length && (char.IsDigit(fmt[pos + 1]) || fmt[pos + 1] == '{'))
             {
-                pos++; // consume '?'
+                pos++;
                 int grp = -1;
                 if (fmt[pos] == '{')
                 {
@@ -295,20 +219,14 @@ public static class BoostRegexEngine
                 }
 
                 bool matched = grp >= 0 && grp < match.Groups.Count && match.Groups[grp].Success;
-
-                // Evaluate true branch up to ':' or ')'
-                char[] trueStops = stopChars != null
-                    ? stopChars.Concat(new[] { ':' }).ToArray()
-                    : new[] { ':' };
+                char[] trueStops = stopChars != null ? stopChars.Concat(new[] { ':' }).ToArray() : new[] { ':' };
                 string trueVal = EvalSegment(fmt, ref pos, match, trueStops);
-
                 string falseVal = string.Empty;
                 if (pos < fmt.Length && fmt[pos] == ':')
                 {
-                    pos++; // consume ':'
+                    pos++;
                     falseVal = EvalSegment(fmt, ref pos, match, stopChars);
                 }
-
                 sb.Append(matched ? trueVal : falseVal);
                 continue;
             }
@@ -316,7 +234,6 @@ public static class BoostRegexEngine
             sb.Append(c);
             pos++;
         }
-
         return sb.ToString();
     }
 }

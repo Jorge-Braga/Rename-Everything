@@ -1,28 +1,30 @@
 param(
-    [string]$Version = "3.0.0"
+    [string]$Version = "4.0.0"
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $releaseRoot = Join-Path $root "release"
+
 $portableDir = Join-Path $releaseRoot "RenameEverything-Portable-win-x64"
-$zipPath = Join-Path $releaseRoot "RenameEverything-v$Version-Portable-win-x64.zip"
+$portableZip = Join-Path $releaseRoot "RenameEverything-v$Version-Portable-win-x64.zip"
+
+$liteDir = Join-Path $releaseRoot "RenameEverything-Lite-win-x64"
+$liteZip = Join-Path $releaseRoot "RenameEverything-v$Version-Lite-win-x64.zip"
+
 $hashPath = Join-Path $releaseRoot "SHA256SUMS.txt"
 
-if (Test-Path $portableDir) { Remove-Item $portableDir -Recurse -Force }
-if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+foreach ($p in @($portableDir, $liteDir)) { if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
+foreach ($p in @($portableZip, $liteZip)) { if (Test-Path $p) { Remove-Item $p -Force } }
 New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
 
 Write-Host "Restaurando pacotes para win-x64..."
 dotnet restore (Join-Path $root "RenameEverything.csproj") `
     -r win-x64 `
     --source https://api.nuget.org/v3/index.json
+if ($LASTEXITCODE -ne 0) { throw "Falha ao restaurar pacotes para win-x64." }
 
-if ($LASTEXITCODE -ne 0) {
-    throw "Falha ao restaurar pacotes para win-x64."
-}
-
-Write-Host "Publicando versao portatil autossuficiente (win-x64)..."
+Write-Host "1/2 Publicando Versao Portatil Completa (self-contained, sem pre-requisitos)..."
 dotnet publish (Join-Path $root "RenameEverything.csproj") `
     -c Release `
     -r win-x64 `
@@ -34,28 +36,44 @@ dotnet publish (Join-Path $root "RenameEverything.csproj") `
     -p:DebugType=none `
     -p:DebugSymbols=false `
     -o $portableDir
+if ($LASTEXITCODE -ne 0) { throw "Falha ao publicar a versao portatil." }
 
-if ($LASTEXITCODE -ne 0) {
-    throw "Falha ao publicar a versao portatil."
+Write-Host "2/2 Publicando Versao Leve (framework-dependent .NET 8)..."
+dotnet publish (Join-Path $root "RenameEverything.csproj") `
+    -c Release `
+    -r win-x64 `
+    --no-restore `
+    --self-contained false `
+    -p:PublishSingleFile=true `
+    -p:DebugType=none `
+    -p:DebugSymbols=false `
+    -o $liteDir
+if ($LASTEXITCODE -ne 0) { throw "Falha ao publicar a versao leve." }
+
+foreach ($dir in @($portableDir, $liteDir)) {
+    Copy-Item (Join-Path $root "LICENSE.md") $dir -Force
+    Copy-Item (Join-Path $root "NOTICE.md") $dir -Force
+    Copy-Item (Join-Path $root "README.md") $dir -Force
 }
 
-Copy-Item (Join-Path $root "LICENSE.md") $portableDir -Force
-Copy-Item (Join-Path $root "NOTICE.md") $portableDir -Force
-Copy-Item (Join-Path $root "README.md") $portableDir -Force
+Write-Host "Compactando pacotes..."
+Compress-Archive -Path (Join-Path $portableDir "*") -DestinationPath $portableZip -Force
+Compress-Archive -Path (Join-Path $liteDir "*") -DestinationPath $liteZip -Force
 
-Write-Host "Compactando pacote portatil em $zipPath..."
-Compress-Archive -Path (Join-Path $portableDir "*") -DestinationPath $zipPath -Force
-
-$exeHash = (Get-FileHash (Join-Path $portableDir "RenameEverything.exe") -Algorithm SHA256).Hash
-$zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash
+$pZipHash = (Get-FileHash $portableZip -Algorithm SHA256).Hash
+$lZipHash = (Get-FileHash $liteZip -Algorithm SHA256).Hash
+$pExeHash = (Get-FileHash (Join-Path $portableDir "RenameEverything.exe") -Algorithm SHA256).Hash
+$lExeHash = (Get-FileHash (Join-Path $liteDir "RenameEverything.exe") -Algorithm SHA256).Hash
 
 @(
-    "$zipHash  $(Split-Path $zipPath -Leaf)"
-    "$exeHash  RenameEverything.exe"
+    "$pZipHash  $(Split-Path $portableZip -Leaf)"
+    "$lZipHash  $(Split-Path $liteZip -Leaf)"
+    "$pExeHash  Portable/RenameEverything.exe"
+    "$lExeHash  Lite/RenameEverything.exe"
 ) | Set-Content -Path $hashPath -Encoding UTF8
 
 Write-Host ""
 Write-Host "Concluido com sucesso!"
-Write-Host "Pasta portatil : $portableDir"
-Write-Host "Arquivo ZIP    : $zipPath"
-Write-Host "SHA256SUMS.txt : $hashPath"
+Write-Host "Portatil Completa : $portableZip ($([math]::Round((Get-Item $portableZip).Length / 1MB, 1)) MB)"
+Write-Host "Versao Leve       : $liteZip ($([math]::Round((Get-Item $liteZip).Length / 1KB, 0)) KB)"
+Write-Host "SHA256SUMS.txt    : $hashPath"
