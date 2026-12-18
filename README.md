@@ -60,6 +60,13 @@ O script gera na pasta `release/`:
 
 ---
 
+## Roadmap (Melhorias Futuras)
+
+- [ ] **Modernização do layout:** visual mais moderno (tema claro/escuro, ícones vetoriais e melhorias de ergonomia).
+- [ ] **Suporte multilíngue instantâneo (i18n):** seletor com bandeirinhas na barra superior para alternar o idioma da interface em tempo real entre **Português (BR)**, **Inglês**, **Espanhol**, **Italiano**, **Francês** e **Chinês**, salvando a preferência do usuário.
+
+---
+
 ## Licença
 
 Este projeto é distribuído sob a **Licença de Uso Livre Não-Comercial** descrita em [LICENSE.md](LICENSE.md):
