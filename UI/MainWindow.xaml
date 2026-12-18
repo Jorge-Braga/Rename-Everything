@@ -4,6 +4,7 @@
         xmlns:core="clr-namespace:RenameEverything.Core"
         xmlns:ui="clr-namespace:RenameEverything.UI"
         Title="{Binding [AppTitle], Source={x:Static core:Loc.Instance}}"
+        Icon="pack://application:,,,/RenameEverything;component/Assets/app.ico"
         Width="1320" Height="780"
         MinWidth="920" MinHeight="600"
         WindowStartupLocation="CenterScreen"

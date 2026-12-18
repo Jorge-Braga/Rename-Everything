@@ -16,7 +16,12 @@
     <Product>Rename Everything</Product>
     <Description>Utilitário portátil, moderno, gratuito e não-comercial de renomeação de arquivos em lote para Windows.</Description>
     <Copyright>Copyright (c) 2026 Jorge Braga — Uso gratuito não-comercial</Copyright>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Update="stoplist.txt">

@@ -60,20 +60,24 @@ Write-Host "Compactando pacotes..."
 Compress-Archive -Path (Join-Path $portableDir "*") -DestinationPath $portableZip -Force
 Compress-Archive -Path (Join-Path $liteDir "*") -DestinationPath $liteZip -Force
 
+$standaloneExe = Join-Path $releaseRoot "RenameEverything-v$Version-Portable-win-x64.exe"
+Copy-Item (Join-Path $portableDir "RenameEverything.exe") $standaloneExe -Force
+
 $pZipHash = (Get-FileHash $portableZip -Algorithm SHA256).Hash
 $lZipHash = (Get-FileHash $liteZip -Algorithm SHA256).Hash
-$pExeHash = (Get-FileHash (Join-Path $portableDir "RenameEverything.exe") -Algorithm SHA256).Hash
+$pExeHash = (Get-FileHash $standaloneExe -Algorithm SHA256).Hash
 $lExeHash = (Get-FileHash (Join-Path $liteDir "RenameEverything.exe") -Algorithm SHA256).Hash
 
 @(
+    "$pExeHash  $(Split-Path $standaloneExe -Leaf)"
     "$pZipHash  $(Split-Path $portableZip -Leaf)"
     "$lZipHash  $(Split-Path $liteZip -Leaf)"
-    "$pExeHash  Portable/RenameEverything.exe"
     "$lExeHash  Lite/RenameEverything.exe"
 ) | Set-Content -Path $hashPath -Encoding UTF8
 
 Write-Host ""
 Write-Host "Concluido com sucesso!"
+Write-Host "EXE Direto        : $standaloneExe ($([math]::Round((Get-Item $standaloneExe).Length / 1MB, 1)) MB)"
 Write-Host "Portatil Completa : $portableZip ($([math]::Round((Get-Item $portableZip).Length / 1MB, 1)) MB)"
 Write-Host "Versao Leve       : $liteZip ($([math]::Round((Get-Item $liteZip).Length / 1KB, 0)) KB)"
 Write-Host "SHA256SUMS.txt    : $hashPath"
