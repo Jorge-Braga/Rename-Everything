@@ -1,0 +1,8 @@
+[Expressao Regular]
+Expressao=([áàãâ])|([éêë])|([íîï])|([óôõ])|([úûü])|(ç)
+SubstituirPor=?1a:?2e:?3i:?4o:?5u:c
+LocalizarApenasPrimeira=0
+LocalizarMenorOcorrencia=0
+ManterRestoInalterado=1
+CaseSensitive=0
+Descricao=Substitui letras acentuadas e cedilha por equivalentes sem acento

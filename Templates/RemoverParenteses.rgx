@@ -1,0 +1,8 @@
+[Expressao Regular]
+Expressao=\(([^)]*)\)
+SubstituirPor=$1
+LocalizarApenasPrimeira=0
+LocalizarMenorOcorrencia=1
+ManterRestoInalterado=1
+CaseSensitive=0
+Descricao=Remove apenas os parênteses mantendo o texto interno

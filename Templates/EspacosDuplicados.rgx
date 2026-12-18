@@ -1,0 +1,8 @@
+[Expressao Regular]
+Expressao=\s{2,}
+SubstituirPor=( )
+LocalizarApenasPrimeira=0
+LocalizarMenorOcorrencia=0
+ManterRestoInalterado=1
+CaseSensitive=0
+Descricao=Converte múltiplos espaços consecutivos em um único espaço

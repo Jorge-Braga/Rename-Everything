@@ -1,0 +1,8 @@
+[Expressao Regular]
+Expressao=(.*)(.{3})$
+SubstituirPor=$1
+LocalizarApenasPrimeira=0
+LocalizarMenorOcorrencia=0
+ManterRestoInalterado=1
+CaseSensitive=0
+Descricao=Remove os 3 últimos caracteres do nome

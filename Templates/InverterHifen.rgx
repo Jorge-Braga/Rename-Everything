@@ -1,0 +1,8 @@
+[Expressao Regular]
+Expressao=^(.*?)\s*-\s*(.+)$
+SubstituirPor=$2 - $1
+LocalizarApenasPrimeira=1
+LocalizarMenorOcorrencia=0
+ManterRestoInalterado=1
+CaseSensitive=0
+Descricao=Inverte a ordem de dois termos separados por hífen (-)

@@ -1,0 +1,8 @@
+[Expressao Regular]
+Expressao=\[[^\]]*\]
+SubstituirPor=
+LocalizarApenasPrimeira=0
+LocalizarMenorOcorrencia=1
+ManterRestoInalterado=1
+CaseSensitive=0
+Descricao=Remove trechos entre colchetes [exemplo]
