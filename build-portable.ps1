@@ -63,20 +63,47 @@ Compress-Archive -Path (Join-Path $liteDir "*") -DestinationPath $liteZip -Force
 $standaloneExe = Join-Path $releaseRoot "RenameEverything-v$Version-Portable-win-x64.exe"
 Copy-Item (Join-Path $portableDir "RenameEverything.exe") $standaloneExe -Force
 
+# 3/3 Gerar instalador Setup.exe se o Inno Setup 6 (ISCC.exe) estiver disponivel
+$setupExe = Join-Path $releaseRoot "RenameEverything-v$Version-Setup.exe"
+$isccCandidates = @(
+    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+    "C:\Program Files\Inno Setup 6\ISCC.exe"
+)
+$iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) {
+    $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+    if ($cmd) { $iscc = $cmd.Source }
+}
+
+if ($iscc) {
+    Write-Host "3/3 Compilando instalador Windows (Setup.exe) via Inno Setup..."
+    & $iscc "/DAppVersion=$Version" (Join-Path $root "installer\RenameEverything.iss")
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar o instalador Setup.exe." }
+} else {
+    Write-Host "Aviso: Inno Setup 6 (ISCC.exe) nao encontrado localmente; pulando Setup.exe (o GitHub Actions gera automaticamente)."
+}
+
+$hashLines = New-Object System.Collections.Generic.List[string]
+if (Test-Path $setupExe) {
+    $sHash = (Get-FileHash $setupExe -Algorithm SHA256).Hash
+    $hashLines.Add("$sHash  $(Split-Path $setupExe -Leaf)")
+}
 $pZipHash = (Get-FileHash $portableZip -Algorithm SHA256).Hash
 $lZipHash = (Get-FileHash $liteZip -Algorithm SHA256).Hash
 $pExeHash = (Get-FileHash $standaloneExe -Algorithm SHA256).Hash
 $lExeHash = (Get-FileHash (Join-Path $liteDir "RenameEverything.exe") -Algorithm SHA256).Hash
 
-@(
-    "$pExeHash  $(Split-Path $standaloneExe -Leaf)"
-    "$pZipHash  $(Split-Path $portableZip -Leaf)"
-    "$lZipHash  $(Split-Path $liteZip -Leaf)"
-    "$lExeHash  Lite/RenameEverything.exe"
-) | Set-Content -Path $hashPath -Encoding UTF8
+$hashLines.Add("$pExeHash  $(Split-Path $standaloneExe -Leaf)")
+$hashLines.Add("$pZipHash  $(Split-Path $portableZip -Leaf)")
+$hashLines.Add("$lZipHash  $(Split-Path $liteZip -Leaf)")
+$hashLines.Add("$lExeHash  Lite/RenameEverything.exe")
+$hashLines | Set-Content -Path $hashPath -Encoding UTF8
 
 Write-Host ""
 Write-Host "Concluido com sucesso!"
+if (Test-Path $setupExe) {
+    Write-Host "Instalador Setup  : $setupExe ($([math]::Round((Get-Item $setupExe).Length / 1MB, 1)) MB)"
+}
 Write-Host "EXE Direto        : $standaloneExe ($([math]::Round((Get-Item $standaloneExe).Length / 1MB, 1)) MB)"
 Write-Host "Portatil Completa : $portableZip ($([math]::Round((Get-Item $portableZip).Length / 1MB, 1)) MB)"
 Write-Host "Versao Leve       : $liteZip ($([math]::Round((Get-Item $liteZip).Length / 1KB, 0)) KB)"

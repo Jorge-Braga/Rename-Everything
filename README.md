@@ -27,8 +27,9 @@ Acesse a página de **[Releases](../../releases)** no GitHub e escolha a opção
 
 | Opção | Tamanho | Quando escolher |
 | :--- | :---: | :--- |
-| **Versão Portátil Completa (`Portable-win-x64.zip`)** | ~65 MB | **Recomendada para qualquer PC:** baixe, extraia e execute — **não precisa instalar o .NET** nem rodar instalador. |
-| **Versão Leve (`Lite-win-x64.zip`)** | ~350 KB | **Ultracompacta:** ideal se o seu computador já possui o **.NET 8 Desktop Runtime** instalado. |
+| **Instalador Windows (`Setup.exe`)** | ~45 MB | **Recomendado para uso diário:** assistente tradicional (*Avançar → Instalar*), cria atalho na Área de Trabalho/Menu Iniciar, opção de menu de contexto no Explorador e desinstalador no Windows — **não precisa instalar o .NET**. |
+| **Versão Portátil Completa (`Portable-win-x64.zip`)** | ~63 MB | **Sem instalação (pendrive/pasta):** baixe, extraia e execute — não precisa instalar nada. |
+| **Versão Leve (`Lite-win-x64.zip`)** | ~170 KB | **Ultracompacta:** ideal se o seu computador já possui o **.NET 8 Desktop Runtime** instalado. |
 
 ### Passos
 1. Extraia o `.zip` em qualquer pasta de sua preferência (ou pendrive), mantendo `RenameEverything.exe` junto de `stoplist.txt` e da pasta `Templates\`.
